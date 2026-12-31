@@ -1,0 +1,14 @@
+# Every voice the TTS stage may use. Anything not listed here is refused.
+# origin: "designed" (invented from a text description, then frozen), "preset" (a licensed
+# engine preset, credit required) or "consented" (only with a signed consent record).
+# Descriptions describe a sound, never a person: "sounds like <actor>" fails the lint.
+
+[[voice]]
+id = "narrator"
+origin = "designed"
+description = "Calm adult narrator, warm mid-low register, unhurried, clear diction, slight smile in the voice."
+engine = "qwen3-tts-voicedesign@unpinned"
+license = "Apache-2.0"
+license_tag = "P"
+watermark_payload = 1
+allowed_uses = ["narration"]

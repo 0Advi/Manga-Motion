@@ -43,11 +43,14 @@ def run(
     cache_dir: Path | None = typer.Option(None, "--cache-dir", help="Where the cache lives"),
     out: Path | None = typer.Option(None, "--out", help="Write the render manifest here"),
     as_json: bool = typer.Option(False, "--json", help="Print the run report as JSON"),
+    video: Path | None = typer.Option(None, "--video", help="Also render the animatic to this MP4 (needs Pillow and ffmpeg)"),
+    preview: bool = typer.Option(False, "--preview", help="Render at 640x360 for a quick look"),
 ) -> None:
     """Run the pipeline on a chapter, resuming from the cache."""
     if not dry:
         raise _fail("only --dry runs exist in Phase 0; real stages arrive in Phase 1", 2)
-    settings = load_settings(config, profile=profile, cache_dir=cache_dir)
+    size = {"width": 640, "height": 360} if preview else {}
+    settings = load_settings(config, profile=profile, cache_dir=cache_dir, **size)
     try:
         loaded = load_chapter(chapter)
     except ChapterImportError as exc:
@@ -58,7 +61,8 @@ def run(
             typer.echo(f"{result.status:>6}  {result.stage:<20} {result.output_sha256[:12]}")
 
     try:
-        report, timeline = run_pipeline(loaded, settings, on_stage=show)
+        report, outputs = run_pipeline(loaded, settings, on_stage=show)
+        timeline = outputs["edit.render"]
     except LicenseError as exc:
         raise _fail(f"license gate: {exc}") from exc
 
@@ -66,11 +70,22 @@ def run(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(timeline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     report.output = target
+    if video is not None:
+        from mangamotion.core.contracts import ShotPlan, Timeline
+        from mangamotion.edit.render import RenderError, render_timeline
+
+        stills = {page.sha256: page.data for page in loaded.pages}
+        try:
+            render_timeline(Timeline.model_validate(timeline), ShotPlan.model_validate(outputs["direct.plan"]), stills, video)
+        except RenderError as exc:
+            raise _fail(f"render: {exc}") from exc
     if as_json:
         typer.echo(json.dumps(report.as_dict(), indent=2))
     else:
         ran = sum(r.status == "ran" for r in report.results)
         typer.echo(f"{len(report.results)} stages ({ran} ran, {len(report.results) - ran} from cache); manifest: {target}")
+        if video is not None:
+            typer.echo(f"animatic: {video}")
 
 
 @lock_app.command("check")
@@ -82,6 +97,23 @@ def lock_check(path: Path = typer.Argument(Path("models.lock"), help="Lock file 
             typer.echo(f"  {problem}", err=True)
         raise _fail(f"{path}: {len(report.problems)} problem(s)")
     typer.echo(f"{path}: ok ({len(report.models)} model(s))")
+
+
+voices_app = typer.Typer(no_args_is_help=True, help="Check the voice registry.")
+app.add_typer(voices_app, name="voices")
+
+
+@voices_app.command("check")
+def voices_check(path: Path = typer.Argument(Path("voices/registry.toml"), help="Registry file")) -> None:
+    """Fail on unregistered origins, impersonating descriptions, missing consent or credits, reused watermarks."""
+    from mangamotion.voice.registry import load_registry
+
+    registry = load_registry(path)
+    if not registry.ok:
+        for problem in registry.problems:
+            typer.echo(f"  {problem}", err=True)
+        raise _fail(f"{path}: {len(registry.problems)} problem(s)")
+    typer.echo(f"{path}: ok ({len(registry.voices)} voice(s))")
 
 
 @app.command()

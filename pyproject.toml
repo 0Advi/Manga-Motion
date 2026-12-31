@@ -29,7 +29,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+# CPU renderer for animatics and motion-comic episodes (also needs an ffmpeg binary).
+render = ["pillow>=10.1"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pillow>=10.1"]
 
 [project.scripts]
 mangamotion = "mangamotion.cli:main"
@@ -59,3 +61,8 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["PIL", "PIL.*", "numpy", "numpy.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

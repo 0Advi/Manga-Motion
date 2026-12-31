@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -e .
+      - run: python -m pip install -e ".[render]"
       - name: Model lock (no pickle weights, pinned revisions, license tags fit their profiles)
         run: mangamotion lock check models.lock
       - name: License matrix matches the lock
@@ -64,6 +64,13 @@ jobs:
           mangamotion run tests/fixtures/chapter --dry --cache-dir "$RUNNER_TEMP/mmcache" --out "$RUNNER_TEMP/timeline.json"
           mangamotion run tests/fixtures/chapter --dry --cache-dir "$RUNNER_TEMP/mmcache" --out "$RUNNER_TEMP/timeline.json" --json \
             | python -c "import json, sys; s = json.load(sys.stdin)['stages']; assert all(x['status'] == 'cached' for x in s), s"
+      - name: Voice registry (registered, designed or consented voices only)
+        run: mangamotion voices check
+      - name: Render the fixture animatic on CPU
+        run: |
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          mangamotion run tests/fixtures/chapter --dry --preview --cache-dir "$RUNNER_TEMP/mmcache" --out "$RUNNER_TEMP/timeline.json" --video "$RUNNER_TEMP/animatic.mp4"
+          ffprobe -v error -show_entries stream=width,height,codec_name -of csv=p=0 "$RUNNER_TEMP/animatic.mp4"
       - name: A bad lock must fail
         run: |
           for lock in pickle nc_in_clean unpinned; do

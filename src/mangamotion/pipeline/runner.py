@@ -56,8 +56,8 @@ def run_pipeline(
     *,
     stages: tuple[Stage, ...] = STAGES,
     on_stage: Callable[[StageResult], None] | None = None,
-) -> tuple[RunReport, Any]:
-    """Run every stage and return the report plus the last stage's output."""
+) -> tuple[RunReport, dict[str, Any]]:
+    """Run every stage and return the report plus every stage's output, by stage name."""
     stages = stage_order(stages)
     cache = Cache(settings.cache_dir)
     cache.sweep_tmp()
@@ -114,4 +114,4 @@ def run_pipeline(
         if kill_after == stage.name:
             os.kill(os.getpid(), signal.SIGKILL)
 
-    return report, outputs[stages[-1].name]
+    return report, outputs

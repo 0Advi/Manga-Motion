@@ -11,8 +11,10 @@ director model plans each shot and a **budget-aware shot router** picks the chea
 still looks good: 2.5D parallax for most shots, AI image-to-video for key moments, in-betweening where
 two panels show one action.
 
-> **Status: Phase 0 of 7.** The skeleton, data contracts, resumable cache, model lock, license gate,
-> CLI and CI are in place. Stages are stubs; real models arrive in Phase 1.
+> **Status: Phase 0 done, Phase 1 under way.** The skeleton, data contracts, resumable cache, model lock,
+> license gate, CLI and CI are in place, plus the parts of Phase 1 that need no GPU: reading order,
+> the voice registry, subtitles, credits, camera moves and a CPU animatic renderer. Model stages are
+> still stubs.
 
 ## Ground rules
 
@@ -41,10 +43,12 @@ ML repos load weights that can run code. This one treats that as the main threat
 ## Try it
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev]"                  # the animatic also needs ffmpeg on PATH
 mangamotion run tests/fixtures/chapter --dry      # walks the fixture chapter through the stub stages
 mangamotion run tests/fixtures/chapter --dry      # second run: every stage comes from the cache
+mangamotion run tests/fixtures/chapter --dry --preview --video animatic.mp4   # render a CPU animatic
 mangamotion lock check                            # validate models.lock
+mangamotion voices check                          # validate voices/registry.toml
 mangamotion licenses                              # regenerate LICENSES.md
 mangamotion schema                                # export the contracts as JSON Schema
 python -m pytest -q
@@ -80,7 +84,7 @@ schemas/              JSON Schema for every contract
 | Phase | Goal |
 |---|---|
 | 0 | Skeleton, contracts, cache, lock, license gate, CI **(done)** |
-| 1 | End-to-end motion comic: one command from chapter to MP4 with subtitles and designed voices |
+| 1 | End-to-end motion comic: one command from chapter to MP4 with subtitles and designed voices **(CPU parts done)** |
 | 2 | Cast, speaker linking and the review UI |
 | 3 | Color and widescreen |
 | 4 | AI motion and the budget-aware shot router |

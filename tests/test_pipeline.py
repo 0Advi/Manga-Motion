@@ -40,7 +40,8 @@ def statuses(stdout: str) -> dict[str, str]:
 def test_dry_run_and_cache(chapter_dir: Path, tmp_path: Path) -> None:
     settings = Settings(cache_dir=tmp_path / "cache")
     chapter = load_chapter(chapter_dir)
-    first, timeline = run_pipeline(chapter, settings)
+    first, outs = run_pipeline(chapter, settings)
+    timeline = outs["edit.render"]
     assert {r.status for r in first.results} == {"ran"}
     manifest = Timeline.model_validate(timeline)
     assert len(manifest.shots) == 3
@@ -48,7 +49,8 @@ def test_dry_run_and_cache(chapter_dir: Path, tmp_path: Path) -> None:
     assert manifest.episode.burn_in
     assert set(manifest.provenance) == {r.output_sha256 for r in first.results[:-1]}
 
-    second, again = run_pipeline(chapter, settings)
+    second, outs2 = run_pipeline(chapter, settings)
+    again = outs2["edit.render"]
     assert {r.status for r in second.results} == {"cached"}
     assert again == timeline
 
@@ -62,8 +64,8 @@ def test_param_change_only_reruns_downstream(chapter_dir: Path, tmp_path: Path) 
 
 
 def test_clean_profile_renders_without_burn_in(chapter_dir: Path, tmp_path: Path) -> None:
-    _, timeline = run_pipeline(load_chapter(chapter_dir), Settings(cache_dir=tmp_path, profile=Profile.CLEAN))
-    assert Timeline.model_validate(timeline).episode.burn_in is None
+    _, outs = run_pipeline(load_chapter(chapter_dir), Settings(cache_dir=tmp_path, profile=Profile.CLEAN))
+    assert Timeline.model_validate(outs["edit.render"]).episode.burn_in is None
 
 
 def test_nc_stage_blocked_under_clean(chapter_dir: Path, tmp_path: Path) -> None:
@@ -145,4 +147,5 @@ def test_cli_checks() -> None:
     assert cli("lock", "check", "tests/fixtures/locks/nc_in_clean.lock").returncode == 1
     assert cli("licenses", "--check").returncode == 0, cli("licenses", "--check").stderr
     assert cli("schema", "--check").returncode == 0
+    assert cli("voices", "check").returncode == 0
     assert cli("run", "tests/fixtures/chapter").returncode == 2  # no real stages yet
