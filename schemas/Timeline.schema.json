@@ -253,6 +253,19 @@
       "title": "Ambience",
       "type": "array"
     },
+    "credits_ref": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Credits Ref"
+    },
     "dialogue": {
       "default": [],
       "items": {
@@ -263,6 +276,19 @@
     },
     "episode": {
       "$ref": "#/$defs/Episode"
+    },
+    "mix_ref": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mix Ref"
     },
     "music": {
       "default": [],

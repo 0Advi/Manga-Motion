@@ -18,6 +18,14 @@ Format (TOML)::
     path = "model.safetensors"
     sha256 = "<64-hex>"
 
+    # A publisher that only ships a pickle checkpoint (AudioSeal does) gets a converted file:
+    [[model.files]]
+    path = "generator_base.safetensors"      # what the backend loads
+    sha256 = "<64-hex>"                      # hash of the converted file
+    from_path = "generator_base.pth"         # what is downloaded, never loaded as pickle
+    from_sha256 = "<64-hex>"                 # hash of the upstream file
+    convert = "torch-state-dict"             # restricted unpickler, tensors only
+
 The checker refuses pickle-format weights outright (they run code when loaded),
 unpinned revisions, missing hashes, and any model listed under a profile that its
 license tag does not allow, such as a non-commercial model under ``clean``.
@@ -48,10 +56,22 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+# How a pickle-only upstream checkpoint becomes a safetensors file. The converter never
+# imports or calls anything from the checkpoint; see core/convert.py.
+CONVERTERS = frozenset({"torch-state-dict"})
+
+
 @dataclass(frozen=True)
 class LockedFile:
     path: str
     sha256: str
+    from_path: str | None = None
+    from_sha256: str | None = None
+    convert: str | None = None
+
+    @property
+    def download_path(self) -> str:
+        return self.from_path or self.path
 
 
 @dataclass(frozen=True)
@@ -93,9 +113,13 @@ def _check_file(where: str, raw: Any, problems: list[str]) -> LockedFile | None:
     if not isinstance(path, str) or not path:
         problems.append(f"{where}: file entry needs a path")
         return None
-    pure = PurePosixPath(path)
-    if pure.is_absolute() or ".." in pure.parts or "\\" in path:
+    for extra in sorted(set(raw) - {"path", "sha256", "from_path", "from_sha256", "convert"}):
+        problems.append(f"{where}: {path}: unknown file field {extra!r}")
+    if not _safe_path(path):
         problems.append(f"{where}: file path {path!r} must be relative and stay inside the repo")
+    from_path, from_sha, convert = raw.get("from_path"), raw.get("from_sha256"), raw.get("convert")
+    if from_path is not None or from_sha is not None or convert is not None:
+        return _check_converted(where, path, sha, from_path, from_sha, convert, problems)
     suffix = _suffix(path)
     if suffix in PICKLE_SUFFIXES:
         problems.append(
@@ -107,6 +131,36 @@ def _check_file(where: str, raw: Any, problems: list[str]) -> LockedFile | None:
         problems.append(f"{where}: {path} needs a lowercase sha256")
         sha = ""
     return LockedFile(path, sha)
+
+
+def _safe_path(path: str) -> bool:
+    pure = PurePosixPath(path)
+    return not (pure.is_absolute() or ".." in pure.parts or "\\" in path)
+
+
+def _check_converted(
+    where: str, path: str, sha: Any, from_path: Any, from_sha: Any, convert: Any, problems: list[str]
+) -> LockedFile:
+    """A converted file: the upstream pickle is downloaded and hashed, only the safetensors output is loaded."""
+    if convert not in CONVERTERS:
+        problems.append(f"{where}: {path}: convert must be one of {', '.join(sorted(CONVERTERS))}")
+    if _suffix(path) != ".safetensors":
+        problems.append(f"{where}: {path}: a converted file must be .safetensors")
+    if not isinstance(from_path, str) or not from_path or not _safe_path(from_path):
+        problems.append(f"{where}: {path}: from_path must be a relative path inside the repo")
+        from_path = None
+    elif _suffix(from_path) not in {".pt", ".pth", ".ckpt", ".bin"}:
+        problems.append(f"{where}: {path}: from_path must be a torch checkpoint (.pt .pth .ckpt .bin)")
+    for label, value in (("sha256", sha), ("from_sha256", from_sha)):
+        if not isinstance(value, str) or not _SHA256.match(value):
+            problems.append(f"{where}: {path} needs a lowercase {label}")
+    return LockedFile(
+        path,
+        sha if isinstance(sha, str) else "",
+        from_path=from_path,
+        from_sha256=from_sha if isinstance(from_sha, str) else "",
+        convert=convert if isinstance(convert, str) else None,
+    )
 
 
 def _check_model(index: int, raw: Any, problems: list[str]) -> LockedModel | None:

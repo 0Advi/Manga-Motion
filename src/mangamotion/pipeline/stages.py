@@ -45,6 +45,8 @@ class StageContext:
     settings: Settings
     inputs: Mapping[str, Any]  # upstream stage name -> parsed JSON output
     upstream_tags: tuple[tuple[str, LicenseTag], ...] = ()  # (artifact sha256, license tag) for every finished stage
+    blobs: Any = None  # core.blobs.BlobStore: images and audio, by sha256
+    hub: Any = None  # pipeline.models.ModelHub: the engine for each role (model stages only)
 
 
 @dataclass(frozen=True)

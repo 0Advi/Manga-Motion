@@ -30,8 +30,23 @@ dependencies = [
 
 [project.optional-dependencies]
 # CPU renderer for animatics and motion-comic episodes (also needs an ffmpeg binary).
-render = ["pillow>=10.1"]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pillow>=10.1"]
+render = ["pillow>=10.1", "numpy>=1.26"]
+# The Phase 1 model stages, for Colab and Kaggle (CUDA GPUs). torch comes with the runtime.
+# qwen-tts pins transformers 4.57.3, which also serves the detector, OCR, depth and SAM 2.
+# llama-cpp-python needs a CUDA build: the notebooks install it from its CUDA wheel index.
+gpu = [
+    "pillow>=10.1",
+    "numpy>=1.26",
+    "transformers==4.57.3",
+    "accelerate>=1.12",
+    "safetensors>=0.4.3",
+    "onnxruntime-gpu>=1.20",
+    "qwen-tts==0.1.1",
+    "audioseal==0.2.2",
+    "omegaconf>=2.3",
+    "scipy>=1.11",
+]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pillow>=10.1", "numpy>=1.26"]
 
 [project.scripts]
 mangamotion = "mangamotion.cli:main"
@@ -57,12 +72,24 @@ ignore = ["S101", "S603", "S607"]
 "src/mangamotion/cli.py" = ["B008"]  # Typer reads defaults from function signatures
 
 [tool.mypy]
-python_version = "3.11"
+# 3.12, not 3.11: NumPy 2.5's own stubs use 3.12 syntax. The code still runs on 3.11 (ruff targets py311
+# and the 3.11 test job runs every test).
+python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src"]
 
 [[tool.mypy.overrides]]
 module = ["PIL", "PIL.*", "numpy", "numpy.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+# GPU-only libraries: installed on Colab and Kaggle, never in CI.
+[[tool.mypy.overrides]]
+module = [
+    "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*",
+    "llama_cpp", "llama_cpp.*", "qwen_tts", "qwen_tts.*", "audioseal", "audioseal.*", "omegaconf", "omegaconf.*",
+    "scipy", "scipy.*",
+]
 ignore_missing_imports = true
 follow_imports = "skip"

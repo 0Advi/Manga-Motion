@@ -239,6 +239,8 @@ class Timeline(Contract):
     sfx: list[SfxEntry] = []
     ambience: list[str] = []
     subtitles_ref: Sha256 | None = None
+    mix_ref: Sha256 | None = None  # the mixed and loudness-normalised audio track
+    credits_ref: Sha256 | None = None  # CREDITS.txt, generated from what went into the episode
     provenance: list[Sha256] = []
 
 

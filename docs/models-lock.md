@@ -26,6 +26,37 @@ path = "config.json"
 sha256 = "<64 lowercase hex>"
 ```
 
+A publisher that only ships a pickle checkpoint gets a converted entry. The pickle is downloaded and
+checked against `from_sha256`, converted in a child process by a restricted unpickler that resolves only
+the torch functions that rebuild tensors (everything else becomes an inert placeholder, so no checkpoint
+code runs), and the safetensors result is checked against `sha256`. Only the converted file is ever loaded.
+
+```toml
+[[model.files]]
+path = "generator_base.safetensors"
+sha256 = "<64 lowercase hex>"          # the converted file
+from_path = "generator_base.pth"
+from_sha256 = "<64 lowercase hex>"     # the upstream file
+convert = "torch-state-dict"
+```
+
+## Pinning: `mangamotion lock resolve`
+
+Nobody writes hashes by hand. `models.candidates.toml` lists what to pin: the repo, the files to include
+or exclude, the license the publisher states, the identifier the Hub should report for it, the tag and
+the profiles. `mangamotion lock resolve` (on a machine that can reach huggingface.co, such as the
+notebooks) then:
+
+- asks the Hub for the commit each repo's `ref` points to now,
+- takes each file's sha256 from the Hub's LFS record, or downloads and hashes small files kept in git,
+- refuses a matching file that is a pickle or not a weight, config or tokenizer file,
+- stops if the license the Hub reports is not the one expected, so a relicensed model is read before use,
+- converts pickle-only checkpoints as above and records both hashes,
+- writes `models.lock` only if the whole result passes `lock check`.
+
+Review the diff and commit it. `--only <id>` re-pins one model and keeps the rest.
+`mangamotion models fetch` then downloads exactly what is pinned, by commit, and verifies every hash.
+
 `mangamotion lock check` fails when:
 
 - a file is a pickle format (`.bin`, `.pt`, `.pth`, `.ckpt`, `.pkl`, `.pickle`, `.joblib`, `.npy`, `.npz`, `.h5`),
@@ -34,6 +65,7 @@ sha256 = "<64 lowercase hex>"
 - the revision is a branch or tag instead of a 40-character commit,
 - a hash is missing or malformed, or a path leaves the repo,
 - a model is listed under a profile its license tag does not allow, such as an `NC` model under `clean`,
+- a converted entry has no upstream hash, an unknown converter, or a target that is not safetensors,
 - an id is used twice or a field is unknown.
 
 ## License tags and profiles

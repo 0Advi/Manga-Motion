@@ -1,10 +1,12 @@
 """Render a timeline to MP4 on CPU: an animatic with Ken Burns camera moves.
 
-This is the always-available render path. Every shot is drawn from its still (the source
-page until colorization and outpainting land), moved with its camera path, given the
-research burn-in when the profile asks for one, and piped as raw frames into FFmpeg.
-Subtitles are burned with libass. Nothing here needs a GPU, so it also renders the
-Gate 3 animatic preview before any expensive generation.
+This is the always-available render path. Every shot is drawn from its still (the clean
+plate in a model run, the source page in a dry run), animated with depth parallax when
+the shot has a depth map, moved with its camera path, given the research burn-in when the
+profile asks for one, and piped as raw frames into FFmpeg. Subtitles are burned with
+libass, the mixed voice track is muxed in, and an end card shows the credits. Nothing
+here needs a GPU, so it also renders the Gate 3 animatic preview before any expensive
+generation.
 
 Needs the ``render`` extra (Pillow and NumPy) and an ``ffmpeg`` binary on PATH.
 """
@@ -22,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from mangamotion.core.contracts import Camera, ShotPlan, Timeline
 from mangamotion.motion.camera import camera_path
+from mangamotion.motion.parallax import ParallaxRig
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -63,6 +66,32 @@ def widen(img: Image, aspect: float) -> Image:
     return back
 
 
+def widen_canvas(img: Image, aspect: float) -> tuple[Image, tuple[int, int]]:
+    """A static 16:9 background (blurred copy) and where the sharp panel goes on it."""
+    w, h = img.size
+    if w / h >= aspect * 0.98:
+        return img.copy(), (0, 0)
+    canvas = widen(img, aspect)
+    return canvas, ((canvas.width - w) // 2, 0)
+
+
+def _end_card(text: str, width: int, height: int) -> Image:
+    from PIL import Image as PILImage
+    from PIL import ImageDraw, ImageFont
+
+    card = PILImage.new("RGB", (width, height), (8, 8, 12))
+    draw = ImageDraw.Draw(card)
+    lines = text.strip().splitlines()[:28]
+    size = max(10, min(height // 30, int(height * 0.8 / max(1, len(lines)))))
+    font = ImageFont.load_default(size=size)
+    y = (height - len(lines) * int(size * 1.3)) // 2
+    for line in lines:
+        box = draw.textbbox((0, 0), line, font=font)
+        draw.text(((width - (box[2] - box[0])) // 2, y), line, font=font, fill=(235, 235, 235))
+        y += int(size * 1.3)
+    return card
+
+
 def _burn_in(frame: Image, text: str) -> Image:
     from PIL import ImageDraw, ImageFont
 
@@ -86,8 +115,16 @@ def render_timeline(
     *,
     subtitles_ass: str | None = None,
     options: RenderOptions | None = None,
+    depth: Mapping[str, tuple[bytes, bytes | None]] | None = None,
+    audio_wav: bytes | None = None,
+    credits: str | None = None,
+    credits_s: float = 4.0,
 ) -> Path:
-    """Render ``timeline`` to ``out``. ``stills`` maps a shot's ``src`` sha256 to image bytes."""
+    """Render ``timeline`` to ``out``.
+
+    ``stills`` maps a shot's ``src`` sha256 to image bytes. ``depth`` maps a shot id to its depth
+    PNG and optional foreground mask PNG, which turns the shot into a parallax shot.
+    """
     _require_pillow()
     from PIL import Image as PILImage
 
@@ -106,6 +143,12 @@ def render_timeline(
         if subtitles_ass:
             (Path(tmp) / "subs.ass").write_text(subtitles_ass, encoding="utf-8")
             vf = ["-vf", "subtitles=filename=subs.ass"]
+        audio_in: list[str] = []
+        audio_out: list[str] = []
+        if audio_wav:
+            (Path(tmp) / "mix.wav").write_bytes(audio_wav)
+            audio_in = ["-i", "mix.wav"]
+            audio_out = ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-shortest"]
         cmd = [
             opts.ffmpeg,
             "-hide_banner",
@@ -122,7 +165,9 @@ def render_timeline(
             str(ep.fps),
             "-i",
             "-",
+            *audio_in,
             *vf,
+            *audio_out,
             "-c:v",
             "libx264",
             "-preset",
@@ -141,10 +186,24 @@ def render_timeline(
             for shot in timeline.shots:
                 if shot.src is None or shot.src not in stills:
                     raise RenderError(f"shot {shot.shot_id} has no still to render")
-                img = widen(PILImage.open(io.BytesIO(stills[shot.src])).convert("RGB"), aspect)
+                plate = PILImage.open(io.BytesIO(stills[shot.src])).convert("RGB")
+                rig = None
+                if depth and shot.shot_id in depth:
+                    from mangamotion.core.media import decode_image, png_to_depth
+
+                    depth_png, mask_png = depth[shot.shot_id]
+                    mask = decode_image(mask_png, "L") > 127 if mask_png else None
+                    rig = ParallaxRig(plate, png_to_depth(depth_png), mask)
+                canvas, offset = widen_canvas(plate, aspect)
                 frames = max(1, round(shot.dur * ep.fps))
-                for crop in camera_path(cameras.get(shot.shot_id, Camera.STATIC), img.width, img.height, frames, aspect=aspect):
-                    frame = img.resize(
+                path = camera_path(cameras.get(shot.shot_id, Camera.STATIC), canvas.width, canvas.height, frames, aspect=aspect)
+                for i, crop in enumerate(path):
+                    if rig is not None:
+                        base = canvas.copy()
+                        base.paste(rig.frame(i / max(1, frames - 1)), offset)
+                    else:
+                        base = canvas
+                    frame = base.resize(
                         (ep.width, ep.height),
                         PILImage.Resampling.LANCZOS,
                         box=(crop.x, crop.y, crop.x + crop.w, crop.y + crop.h),
@@ -152,6 +211,13 @@ def render_timeline(
                     if ep.burn_in:
                         frame = _burn_in(frame, ep.burn_in)
                     proc.stdin.write(frame.tobytes())
+            if credits:
+                card = _end_card(credits, ep.width, ep.height)
+                if ep.burn_in:
+                    card = _burn_in(card, ep.burn_in)
+                data = card.tobytes()
+                for _ in range(max(1, round(credits_s * ep.fps))):
+                    proc.stdin.write(data)
             proc.stdin.close()
         except BrokenPipeError:
             pass

@@ -148,4 +148,11 @@ def test_cli_checks() -> None:
     assert cli("licenses", "--check").returncode == 0, cli("licenses", "--check").stderr
     assert cli("schema", "--check").returncode == 0
     assert cli("voices", "check").returncode == 0
-    assert cli("run", "tests/fixtures/chapter").returncode == 2  # no real stages yet
+    assert cli("run", "tests/fixtures/chapter").returncode == 2  # model run, but models.lock is not pinned yet
+
+
+def test_cli_demo_draws_the_original_chapter(tmp_path: Path) -> None:
+    result = cli("demo", str(tmp_path / "chapter"), "--pages", "2")
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (tmp_path / "chapter").glob("*.png")) == ["page_001.png", "page_002.png"]
+    assert "free to reuse" in (tmp_path / "chapter" / "SOURCE.txt").read_text(encoding="utf-8")

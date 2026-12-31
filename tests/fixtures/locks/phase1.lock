@@ -1,0 +1,122 @@
+# Test fixture: every Phase 1 role, with made-up revisions and hashes. The engines are fakes.
+version = 1
+
+[[model]]
+id = "comic-text-detector"
+repo = "example/comic-text-detector"
+revision = "c65bf90a279721d88ecfe3acf3e3e0d3ef9e94a8"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "be9b38cd94d84cde0393e7f2a1961476ef14d39dcbcab1586e8eae238986aa5a"
+
+[[model]]
+id = "manga-ocr"
+repo = "example/manga-ocr"
+revision = "49415caec2ba7307a2c3606b35526f7a42988b86"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "3a67e88517536c37eea28a4ef5bd227853f06acd5f0f098ba0c3b298d88614ba"
+
+[[model]]
+id = "qwen3.5-9b"
+repo = "example/qwen3.5-9b"
+revision = "8119217d51a8c6028e4540bae3889b778f610d3e"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.gguf"
+sha256 = "ab86d8988c07de9863fbae5e56f88f649c8b6fa9153a3979bf8f151203944008"
+
+[[model]]
+id = "lama"
+repo = "example/lama"
+revision = "7fe3c01c6cc5490b2b21aab40dbe0b4abba5eb57"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.onnx"
+sha256 = "e00443c76cfe2be97aa8dd26df5d7eae093af7ab22ff9902b30fce9b380699b3"
+
+[[model]]
+id = "depth-anything-v2-small"
+repo = "example/depth-anything-v2-small"
+revision = "6fa49f8b372a494475e85c19c83a18776ebbaafa"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "07c6a6089e724e35b6760ef6056289d2be683fa530dcd8aefbe366c32881cdb9"
+
+[[model]]
+id = "sam2.1-hiera-small"
+repo = "example/sam2.1-hiera-small"
+revision = "16aaa7392e7079afa4caa8dce7dc189b4d868e71"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "19d5d72b2f6d6919ff6c63d68c06d7ea49a33988f325a388abf7de6a51cb44d8"
+
+[[model]]
+id = "qwen3-tts-voicedesign"
+repo = "example/qwen3-tts-voicedesign"
+revision = "5a2eb9ed2b6f57d0b552357663a18e83ffd85b7b"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "ab974ac6ccf532ca41afe70644aabdb861fb585dd3bcd47f949bdeefda7a05f6"
+
+[[model]]
+id = "qwen3-tts-base"
+repo = "example/qwen3-tts-base"
+revision = "5a950e038a1ec803842ceec7d88a4eb92f33f5d7"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "e6a2deaf2adc7048c3c6c8fab91b01e85ac7f1231ef0c680e944dcddced0babf"
+
+[[model]]
+id = "audioseal"
+repo = "example/audioseal"
+revision = "38ce5ddbd95dedca610aac8b26a9c6165e893671"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "generator_base.safetensors"
+sha256 = "7206e6d5b124442a9b202c182f64e0243fd492b69bdfa98fe603c6ecbfb066ce"
+from_path = "generator_base.pth"
+from_sha256 = "e8450ac00eb239707dc6c4f46f6607ed281145d8c2f4f992adeaab365c2dec5d"
+convert = "torch-state-dict"

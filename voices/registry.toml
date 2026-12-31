@@ -2,13 +2,38 @@
 # origin: "designed" (invented from a text description, then frozen), "preset" (a licensed
 # engine preset, credit required) or "consented" (only with a signed consent record).
 # Descriptions describe a sound, never a person: "sounds like <actor>" fails the lint.
+# engine "<lock id>@lock" means the revision pinned for that id in models.lock.
+#
+# Phase 1 has no speaker linking yet (Phase 2), so dialogue alternates between the voices
+# whose allowed_uses include "dialogue", within each panel. Edit a description and the
+# voice stages run again: the registry's hash is part of their cache key.
 
 [[voice]]
 id = "narrator"
 origin = "designed"
 description = "Calm adult narrator, warm mid-low register, unhurried, clear diction, slight smile in the voice."
-engine = "qwen3-tts-voicedesign@unpinned"
+engine = "qwen3-tts-voicedesign@lock"
 license = "Apache-2.0"
 license_tag = "P"
 watermark_payload = 1
 allowed_uses = ["narration"]
+
+[[voice]]
+id = "lead-a"
+origin = "designed"
+description = "Young woman, bright and quick, light mid-high pitch, curious, speaks a little fast when excited."
+engine = "qwen3-tts-voicedesign@lock"
+license = "Apache-2.0"
+license_tag = "P"
+watermark_payload = 2
+allowed_uses = ["dialogue"]
+
+[[voice]]
+id = "lead-b"
+origin = "designed"
+description = "Young man, steady and soft-spoken, low-mid pitch, calm, slightly hesitant before questions."
+engine = "qwen3-tts-voicedesign@lock"
+license = "Apache-2.0"
+license_tag = "P"
+watermark_payload = 3
+allowed_uses = ["dialogue"]

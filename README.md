@@ -11,10 +11,12 @@ director model plans each shot and a **budget-aware shot router** picks the chea
 still looks good: 2.5D parallax for most shots, AI image-to-video for key moments, in-betweening where
 two panels show one action.
 
-> **Status: Phase 0 done, Phase 1 under way.** The skeleton, data contracts, resumable cache, model lock,
-> license gate, CLI and CI are in place, plus the parts of Phase 1 that need no GPU: reading order,
-> the voice registry, subtitles, credits, camera moves and a CPU animatic renderer. Model stages are
-> still stubs.
+> **Status: Phase 1 built, waiting for its first GPU run.** Every Phase 1 stage is wired to a real model
+> behind the data contracts: panel and bubble detection, Japanese OCR, translation and shot planning with
+> Qwen3.5-9B, text removal, depth parallax, designed English voices with an AudioSeal watermark on every
+> line, loudness and the voiced, subtitled MP4. CI runs the whole graph on CPU with stand-in models; the
+> notebooks in `notebooks/` run it with the real ones on Colab or Kaggle. `models.lock` is pinned on the
+> first notebook run (see below).
 
 ## Ground rules
 
@@ -38,15 +40,48 @@ ML repos load weights that can run code. This one treats that as the main threat
 | License matrix generated from the lock and diffed in CI | `LICENSES.md` |
 | Secrets, risky dependencies and unsafe model files scanned on every PR | [Chokepoint](https://github.com/0Advi/chokepoint) |
 | Dependency audit and CycloneDX SBOM | `pip-audit`, syft in CI |
+| Models pinned by a command, not by hand: commit, file hashes and the license the Hub reports | `mangamotion lock resolve` |
+| Downloads by exact commit, hashed while streaming, refused on mismatch | `core/hub.py` |
+| Pickle-only checkpoints (AudioSeal) converted by a restricted unpickler that never runs their code | `core/convert.py` |
+| Loaders read only verified local files: `local_files_only`, `use_safetensors`, no remote code | `backends/` |
+| Every voice line watermarked with its voice's registry payload, and read back before it ships | `voice/synth.py` |
 | No weights or caches in git | `.gitignore` |
 
-## Try it
+## Run Phase 1 on a GPU
+
+Open `notebooks/mangamotion_phase1_colab.ipynb` (one T4) or `notebooks/mangamotion_phase1_kaggle.ipynb`
+(T4 x2) and run the cells. They install the `gpu` extra, pin the models, download and verify them, check
+each model on a tiny input (`mangamotion doctor`), then turn the demo chapter into `episode.mp4`.
+
+The repo's `models.lock` is empty until the first pin. `mangamotion lock resolve` reads
+`models.candidates.toml`, asks Hugging Face for the commit each model is at now, records every file's
+sha256, refuses pickle and code files and checks each license against the one expected. Commit the
+resulting `models.lock` and `LICENSES.md`: from then on CI checks them and every download must match.
+
+The demo chapter (`mangamotion demo`) is drawn in code, with a story and lines written for this repo, so
+it is free to reuse. Phase 1 has no speaker linking yet (Phase 2), so dialogue alternates between two
+designed voices within each panel and narration uses the narrator.
+
+| Stage | Model (role) | Runs on |
+|---|---|---|
+| Panels | own gutter detector (`ingest/panels.py`) | CPU |
+| Bubbles and text | ogkalu comic-text-and-bubble-detector (`text_detector`) | T4 |
+| Japanese OCR | manga-ocr charspot v2 (`ocr`) | T4 or CPU |
+| Translation and shot plan | Qwen3.5-9B Q4 GGUF via llama.cpp, JSON-schema constrained (`llm`) | T4 |
+| Text removal | bubble fill on CPU, LaMa ONNX for the rest (`inpaint`, optional) | CPU or T4 |
+| Depth parallax | Depth-Anything-V2-Small (`depth`), SAM 2.1 for the near layer (`segment`, optional) | T4 |
+| Voices | Qwen3-TTS VoiceDesign, then the Base model clones the designed voice (`voice_design`, `voice_clone`) | T4 |
+| Watermark | AudioSeal 16-bit, payload = the voice's registry id (`watermark`) | T4 or CPU |
+| Mix, subtitles, render | BS.1770 loudness to -14 LUFS, ASS from the TTS timings, FFmpeg | CPU |
+
+## Try it on CPU
 
 ```bash
 python -m pip install -e ".[dev]"                  # the animatic also needs ffmpeg on PATH
 mangamotion run tests/fixtures/chapter --dry      # walks the fixture chapter through the stub stages
 mangamotion run tests/fixtures/chapter --dry      # second run: every stage comes from the cache
 mangamotion run tests/fixtures/chapter --dry --preview --video animatic.mp4   # render a CPU animatic
+mangamotion demo demo/chapter                     # draw the original demo chapter
 mangamotion lock check                            # validate models.lock
 mangamotion voices check                          # validate voices/registry.toml
 mangamotion licenses                              # regenerate LICENSES.md
@@ -62,7 +97,7 @@ cache (`.mmcache/`), so a Colab session that dies at hour 11 picks up where it s
 ```
 src/mangamotion/
   core/       contracts (Pydantic), cache, models.lock, license gate, provenance, config, schema export
-  pipeline/   stage graph (stubs in Phase 0) and the resumable runner
+  pipeline/   stub and model stage graphs, the model hub (one model on the GPU at a time), doctor, runner
   ingest/     import (folder or CBZ), layout, reading order, OCR
   cast/       characters, clustering, speaker linking
   script/     translation and dialogue script
@@ -72,10 +107,12 @@ src/mangamotion/
   voice/      voice registry, consent, TTS, watermark, lip sync
   audio/      music, SFX, ambience, mix
   edit/       subtitles, timeline, render, provenance credits
-  backends/   backend interface with lock and license checks
+  backends/   engine protocols and the transformers, llama.cpp, ONNX and TTS adapters
   ui/ eval/ plugins/
 config/default.toml   research profile, English dub, Colab + Kaggle
-models.lock           pinned weights (empty until Phase 1)
+models.candidates.toml  which models to pin, with the license each is expected to carry
+models.lock           pinned weights (written by `mangamotion lock resolve`, reviewed, committed)
+notebooks/            Colab and Kaggle notebooks for the GPU stages
 schemas/              JSON Schema for every contract
 ```
 
@@ -84,7 +121,7 @@ schemas/              JSON Schema for every contract
 | Phase | Goal |
 |---|---|
 | 0 | Skeleton, contracts, cache, lock, license gate, CI **(done)** |
-| 1 | End-to-end motion comic: one command from chapter to MP4 with subtitles and designed voices **(CPU parts done)** |
+| 1 | End-to-end motion comic: one command from chapter to MP4 with subtitles and designed voices **(built; first GPU run pending)** |
 | 2 | Cast, speaker linking and the review UI |
 | 3 | Color and widescreen |
 | 4 | AI motion and the budget-aware shot router |
