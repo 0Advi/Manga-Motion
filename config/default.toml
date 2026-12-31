@@ -1,0 +1,17 @@
+# Default settings. Override with --config or command-line flags.
+[mangamotion]
+# research: best quality, non-commercial. Renders carry a "research, non-commercial" burn-in.
+# Switch to "clean" to use only permissively licensed models.
+profile = "research"
+source_language = "ja"
+dub_language = "en"
+subtitle_language = "en"
+# Free tiers only: Colab for light stages, Kaggle for the heavy video and art work.
+hardware = ["colab-t4", "kaggle-2xt4"]
+gpu_budget_minutes = 90
+fps = 24
+width = 1920
+height = 1080
+loudness_lufs = -14.0
+cache_dir = ".mmcache"
+seed = 0

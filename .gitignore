@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# pipeline cache and renders
+.mmcache/
+out/
+# model weights never go in git: they are pinned in models.lock and downloaded
+models/
+*.safetensors
+*.gguf
+*.onnx
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.pkl
+# secrets
+.env
+*.pem

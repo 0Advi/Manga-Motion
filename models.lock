@@ -1,0 +1,6 @@
+# Every weight file the pipeline may load, pinned to a commit and a sha256.
+# `mangamotion lock check` runs in CI and refuses pickle formats (.bin .pt .pth .ckpt .pkl),
+# branch names instead of commits, missing hashes, and any model listed under a profile
+# that its license tag does not allow (for example an NC model under "clean").
+# Format and an example entry: see docs/models-lock.md. Phase 1 adds the first models.
+version = 1

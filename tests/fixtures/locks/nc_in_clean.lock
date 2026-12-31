@@ -1,0 +1,13 @@
+version = 1
+
+[[model]]
+id = "speaker-linker"
+repo = "example/research-only-model"
+revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+license = "research use only"
+license_tag = "NC"
+profiles = ["clean", "research"]
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

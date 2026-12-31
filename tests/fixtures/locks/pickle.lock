@@ -1,0 +1,13 @@
+version = 1
+
+[[model]]
+id = "old-checkpoint"
+repo = "example/old"
+revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+license = "MIT"
+license_tag = "P"
+profiles = ["clean"]
+
+[[model.files]]
+path = "pytorch_model.bin"
+sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

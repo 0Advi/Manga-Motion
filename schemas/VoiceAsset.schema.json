@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "LicenseTag": {
+      "enum": [
+        "P",
+        "OR",
+        "C",
+        "NC",
+        "GPL-proc",
+        "AGPL-proc"
+      ],
+      "title": "LicenseTag",
+      "type": "string"
+    },
+    "VoiceOrigin": {
+      "enum": [
+        "designed",
+        "preset",
+        "consented"
+      ],
+      "title": "VoiceOrigin",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A voice the TTS stage may use. Anything not registered as one of these is refused.",
+  "properties": {
+    "allowed_uses": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Uses",
+      "type": "array"
+    },
+    "consent_record_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Consent Record Id"
+    },
+    "content_rules": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Content Rules",
+      "type": "array"
+    },
+    "credit_text": {
+      "default": "",
+      "title": "Credit Text",
+      "type": "string"
+    },
+    "description": {
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "engine": {
+      "description": "engine@revision",
+      "minLength": 1,
+      "title": "Engine",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "license": {
+      "title": "License",
+      "type": "string"
+    },
+    "license_tag": {
+      "$ref": "#/$defs/LicenseTag"
+    },
+    "origin": {
+      "$ref": "#/$defs/VoiceOrigin"
+    },
+    "reference_wav_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reference Wav Sha256"
+    },
+    "watermark_payload": {
+      "description": "16-bit AudioSeal payload",
+      "exclusiveMaximum": 65536,
+      "minimum": 0,
+      "title": "Watermark Payload",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "origin",
+    "description",
+    "engine",
+    "license",
+    "license_tag",
+    "watermark_payload"
+  ],
+  "title": "VoiceAsset",
+  "type": "object"
+}

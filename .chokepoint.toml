@@ -1,0 +1,6 @@
+# Chokepoint (github.com/0Advi/chokepoint) scans every pull request for leaked secrets,
+# risky dependencies and unsafe model files. This file is read from the base commit,
+# so a pull request cannot switch its own scan off.
+[chokepoint]
+fail_on = "high"
+osv = false

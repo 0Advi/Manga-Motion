@@ -1,0 +1,13 @@
+version = 1
+
+[[model]]
+id = "tts"
+repo = "example/tts"
+revision = "main"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean"]
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "not-a-hash"

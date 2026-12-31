@@ -1,0 +1,31 @@
+version = 1
+
+[[model]]
+id = "ocr-ja"
+repo = "example/manga-ocr"
+revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+license = "Apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["ingest.ocr"]
+
+[[model.files]]
+path = "model.safetensors"
+sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+[[model.files]]
+path = "config.json"
+sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+[[model]]
+id = "speaker-linker"
+repo = "example/research-only-model"
+revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+license = "research use only"
+license_tag = "NC"
+profiles = ["research"]
+stages = ["cast.characters"]
+
+[[model.files]]
+path = "weights/model.safetensors"
+sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

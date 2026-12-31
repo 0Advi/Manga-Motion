@@ -1,0 +1,210 @@
+{
+  "$defs": {
+    "Camera": {
+      "enum": [
+        "static",
+        "pan",
+        "zoom",
+        "shake"
+      ],
+      "title": "Camera",
+      "type": "string"
+    },
+    "MusicCue": {
+      "additionalProperties": false,
+      "properties": {
+        "at_shot": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "At Shot",
+          "type": "string"
+        },
+        "mood": {
+          "title": "Mood",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at_shot",
+        "mood"
+      ],
+      "title": "MusicCue",
+      "type": "object"
+    },
+    "Route": {
+      "enum": [
+        "parallax",
+        "i2v",
+        "inbetween"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "Shot": {
+      "additionalProperties": false,
+      "properties": {
+        "budget_cost": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Budget Cost",
+          "type": "number"
+        },
+        "camera": {
+          "$ref": "#/$defs/Camera",
+          "default": "static"
+        },
+        "duration_s": {
+          "exclusiveMinimum": 0,
+          "maximum": 30,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "end_frame_ref": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Frame Ref"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "motion_prompt": {
+          "default": "",
+          "title": "Motion Prompt",
+          "type": "string"
+        },
+        "motion_score": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Motion Score",
+          "type": "integer"
+        },
+        "panel_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Panel Ids",
+          "type": "array"
+        },
+        "route": {
+          "$ref": "#/$defs/Route",
+          "default": "parallax"
+        },
+        "seed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "start_frame_ref": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Frame Ref"
+        },
+        "status": {
+          "$ref": "#/$defs/ShotStatus",
+          "default": "planned"
+        },
+        "takes": {
+          "default": [],
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Takes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "panel_ids",
+        "duration_s"
+      ],
+      "title": "Shot",
+      "type": "object"
+    },
+    "ShotStatus": {
+      "enum": [
+        "planned",
+        "approved",
+        "rendered",
+        "fallback"
+      ],
+      "title": "ShotStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "episode_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "gpu_budget_minutes": {
+      "minimum": 0,
+      "title": "Gpu Budget Minutes",
+      "type": "number"
+    },
+    "music_cues": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MusicCue"
+      },
+      "title": "Music Cues",
+      "type": "array"
+    },
+    "planner_model": {
+      "title": "Planner Model",
+      "type": "string"
+    },
+    "scene_breaks": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+        "type": "string"
+      },
+      "title": "Scene Breaks",
+      "type": "array"
+    },
+    "shots": {
+      "items": {
+        "$ref": "#/$defs/Shot"
+      },
+      "title": "Shots",
+      "type": "array"
+    },
+    "template_version": {
+      "title": "Template Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "episode_id",
+    "shots",
+    "gpu_budget_minutes",
+    "planner_model",
+    "template_version"
+  ],
+  "title": "ShotPlan",
+  "type": "object"
+}

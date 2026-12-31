@@ -1,0 +1,319 @@
+{
+  "$defs": {
+    "DialogueLine": {
+      "additionalProperties": false,
+      "properties": {
+        "audio": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Audio"
+        },
+        "end": {
+          "minimum": 0,
+          "title": "End",
+          "type": "number"
+        },
+        "line_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Line Id",
+          "type": "string"
+        },
+        "speaker": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Speaker",
+          "type": "string"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "words": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "title": "Words",
+          "type": "array"
+        }
+      },
+      "required": [
+        "line_id",
+        "speaker",
+        "text",
+        "audio",
+        "start",
+        "end"
+      ],
+      "title": "DialogueLine",
+      "type": "object"
+    },
+    "Episode": {
+      "additionalProperties": false,
+      "properties": {
+        "burn_in": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Burn In"
+        },
+        "fps": {
+          "default": 24,
+          "title": "Fps",
+          "type": "integer"
+        },
+        "height": {
+          "default": 1080,
+          "title": "Height",
+          "type": "integer"
+        },
+        "license_profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "loudness_lufs": {
+          "default": -14.0,
+          "title": "Loudness Lufs",
+          "type": "number"
+        },
+        "width": {
+          "default": 1920,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "license_profile"
+      ],
+      "title": "Episode",
+      "type": "object"
+    },
+    "MusicEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "cue": {
+          "title": "Cue",
+          "type": "string"
+        },
+        "duck": {
+          "default": true,
+          "title": "Duck",
+          "type": "boolean"
+        },
+        "mood": {
+          "title": "Mood",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cue",
+        "mood"
+      ],
+      "title": "MusicEntry",
+      "type": "object"
+    },
+    "Profile": {
+      "enum": [
+        "clean",
+        "clean+community",
+        "research"
+      ],
+      "title": "Profile",
+      "type": "string"
+    },
+    "SfxEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "from_manga_text": {
+          "title": "From Manga Text",
+          "type": "string"
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_manga_text",
+        "prompt",
+        "at"
+      ],
+      "title": "SfxEntry",
+      "type": "object"
+    },
+    "TimelineShot": {
+      "additionalProperties": false,
+      "properties": {
+        "dur": {
+          "exclusiveMinimum": 0,
+          "title": "Dur",
+          "type": "number"
+        },
+        "fx": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Fx",
+          "type": "array"
+        },
+        "shot_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Shot Id",
+          "type": "string"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Src"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "transition": {
+          "default": "cut",
+          "title": "Transition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shot_id",
+        "src",
+        "start",
+        "dur"
+      ],
+      "title": "TimelineShot",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "minimum": 0,
+          "title": "End",
+          "type": "number"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "Word",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The render manifest: everything FFmpeg needs, plus the provenance of every input.",
+  "properties": {
+    "ambience": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Ambience",
+      "type": "array"
+    },
+    "dialogue": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DialogueLine"
+      },
+      "title": "Dialogue",
+      "type": "array"
+    },
+    "episode": {
+      "$ref": "#/$defs/Episode"
+    },
+    "music": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MusicEntry"
+      },
+      "title": "Music",
+      "type": "array"
+    },
+    "provenance": {
+      "default": [],
+      "items": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "sfx": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SfxEntry"
+      },
+      "title": "Sfx",
+      "type": "array"
+    },
+    "shots": {
+      "items": {
+        "$ref": "#/$defs/TimelineShot"
+      },
+      "title": "Shots",
+      "type": "array"
+    },
+    "subtitles_ref": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Subtitles Ref"
+    }
+  },
+  "required": [
+    "episode",
+    "shots"
+  ],
+  "title": "Timeline",
+  "type": "object"
+}

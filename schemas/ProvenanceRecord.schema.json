@@ -1,0 +1,117 @@
+{
+  "$defs": {
+    "LicenseTag": {
+      "enum": [
+        "P",
+        "OR",
+        "C",
+        "NC",
+        "GPL-proc",
+        "AGPL-proc"
+      ],
+      "title": "LicenseTag",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One per artifact: what made it, from what, under which license.",
+  "properties": {
+    "artifact_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Artifact Sha256",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "human_approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Human Approved By"
+    },
+    "inputs": {
+      "default": [],
+      "items": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "license_tag": {
+      "$ref": "#/$defs/LicenseTag"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Params",
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prompt"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "string"
+    },
+    "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "stage": {
+      "title": "Stage",
+      "type": "string"
+    },
+    "stage_version": {
+      "title": "Stage Version",
+      "type": "string"
+    },
+    "weights_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Weights Sha256"
+    }
+  },
+  "required": [
+    "artifact_sha256",
+    "stage",
+    "stage_version",
+    "model",
+    "revision",
+    "license_tag",
+    "created_at"
+  ],
+  "title": "ProvenanceRecord",
+  "type": "object"
+}
