@@ -1,6 +1,6 @@
 # MangaMotion
 
-[![CI](https://github.com/0Advi/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/0Advi/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/0Advi/Manga-Motion/actions/workflows/ci.yml/badge.svg)](https://github.com/0Advi/Manga-Motion/actions/workflows/ci.yml)
 
 MangaMotion turns a manga chapter (a folder of pages or a CBZ) into a short anime-style episode:
 colored, widescreen, voiced in English, scored and subtitled. It uses only free, open-weight models
