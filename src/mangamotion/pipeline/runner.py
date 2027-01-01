@@ -8,12 +8,14 @@ in order, which matches how the GPU stages will run later: one model loaded at a
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from mangamotion.core.blobs import BlobStore
 from mangamotion.core.cache import Cache, cache_key, sha256_bytes
 from mangamotion.core.config import Settings
 from mangamotion.core.licenses import LicenseTag, check_model
@@ -56,11 +58,17 @@ def run_pipeline(
     *,
     stages: tuple[Stage, ...] = STAGES,
     on_stage: Callable[[StageResult], None] | None = None,
+    hub: Any = None,
 ) -> tuple[RunReport, dict[str, Any]]:
-    """Run every stage and return the report plus every stage's output, by stage name."""
+    """Run every stage and return the report plus every stage's output, by stage name.
+
+    A stage output that is a dict with a ``"blobs"`` list names the images and audio it made.
+    A cache hit whose blobs are gone (a cache synced without its blob folder) is recomputed.
+    """
     stages = stage_order(stages)
     cache = Cache(settings.cache_dir)
     cache.sweep_tmp()
+    blobs = BlobStore(settings.cache_dir)
     report = RunReport(chapter=chapter.name, profile=settings.profile.value)
     outputs: dict[str, Any] = {}
     hashes: dict[str, str] = {}
@@ -76,6 +84,9 @@ def run_pipeline(
         key = cache_key(stage.name, stage.version, input_hashes, params, stage.model_ref, settings.seed)
 
         entry = cache.get(stage.name, key)
+        if entry is not None and _missing_blobs(entry.file(OUTPUT), blobs):
+            shutil.rmtree(entry.path, ignore_errors=True)
+            entry = None
         status = "cached"
         if entry is None:
             ctx = StageContext(
@@ -83,6 +94,8 @@ def run_pipeline(
                 settings=settings,
                 inputs={name: outputs[name] for name in stage.needs},
                 upstream_tags=tuple(tags),
+                blobs=blobs,
+                hub=hub,
             )
             data = encode(stage.run(ctx))
             record = make_record(
@@ -114,4 +127,17 @@ def run_pipeline(
         if kill_after == stage.name:
             os.kill(os.getpid(), signal.SIGKILL)
 
+    if hub is not None:
+        hub.release()
     return report, outputs
+
+
+def _missing_blobs(path: Path, blobs: BlobStore) -> bool:
+    try:
+        data = decode(path.read_bytes())
+    except (OSError, ValueError):
+        return True
+    names = data.get("blobs") if isinstance(data, dict) else None
+    if not isinstance(names, list) or not names:
+        return False
+    return bool(blobs.missing([str(n) for n in names]))

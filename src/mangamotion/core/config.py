@@ -33,6 +33,12 @@ class Settings(BaseModel):
     loudness_lufs: float = -14.0
     cache_dir: Path = Path(".mmcache")
     seed: int = Field(default=0, ge=0)
+    # Phase 1 model runs
+    models_dir: Path = Path("models")
+    voice_registry: Path = Path("voices/registry.toml")
+    voice_registry_sha: str = ""  # filled in from the registry file, so editing a voice recomputes the voice stages
+    source_credit: str = "an original or free-to-reuse manga chapter"
+    models: dict[str, str] = {}  # role -> models.lock id, overriding pipeline.models.DEFAULT_MODELS
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

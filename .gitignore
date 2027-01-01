@@ -23,3 +23,8 @@ models/
 # secrets
 .env
 *.pem
+
+# demo output and renders
+/demo/
+*.mp4
+CREDITS.txt

@@ -1,0 +1,150 @@
+# The models Phase 1 pins, before they are pinned.
+#
+# `mangamotion lock resolve` reads this file on a machine that can reach huggingface.co
+# (the Colab and Kaggle notebooks do it in their first cells). For each candidate it asks
+# the Hub for the commit `ref` points to now, records the sha256 of every file that matches
+# `include` (and not `exclude`), refuses pickle and code files, and checks that the license
+# the Hub reports is `hub_license`. A mismatch stops the pin: read the model card first.
+# The result is models.lock, which a person reviews and commits. Nothing moves after that
+# until someone pins again.
+#
+# Repo names, file layouts and licenses come from the research notes of 2026-12-31 and the
+# model cards they cite. They were not re-checked when this file was written, because the
+# build machine could not reach Hugging Face; the resolve step is where they get checked.
+#
+# Fields: id, repo, license (as the publisher writes it), hub_license (the Hub's identifier),
+# license_tag (P, OR, C, NC, GPL-proc, AGPL-proc), profiles, stages, include, exclude,
+# ref (default "main"), optional (skip instead of failing if it cannot be pinned), and
+# [[candidate.convert]] for a pickle-only checkpoint that is converted to safetensors.
+
+[[candidate]]
+id = "comic-text-detector"
+repo = "ogkalu/comic-text-and-bubble-detector"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["ingest.layout"]
+include = ["*.safetensors", "config.json", "preprocessor_config.json"]
+source = "https://huggingface.co/ogkalu/comic-text-and-bubble-detector"
+
+[[candidate]]
+id = "manga-ocr"
+repo = "muscgab/manga-ocr-charspot-v2-base"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["ingest.ocr"]
+# A vision encoder-decoder in safetensors, or its encoder_model.onnx + decoder_model.onnx export.
+include = [
+  "*.safetensors", "*encoder_model.onnx", "*decoder_model.onnx", "config.json", "generation_config.json",
+  "preprocessor_config.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.txt",
+]
+source = "https://huggingface.co/muscgab/manga-ocr-charspot-v2-base"
+
+[[candidate]]
+id = "manga-ocr-base"
+repo = "kha-white/manga-ocr-base"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["ingest.ocr"]
+include = ["*.safetensors", "config.json", "preprocessor_config.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.txt"]
+optional = true  # fallback; select it with [mangamotion.models] ocr = "manga-ocr-base"
+source = "https://huggingface.co/kha-white/manga-ocr-base"
+
+[[candidate]]
+id = "qwen3.5-9b"
+repo = "unsloth/Qwen3.5-9B-GGUF"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["script.translate", "direct.plan"]
+include = ["*Q4_K_M.gguf"]
+exclude = ["*mmproj*"]
+source = "https://huggingface.co/Qwen/Qwen3.5-9B"
+
+[[candidate]]
+id = "lama"
+repo = "Carve/LaMa-ONNX"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["art.clean_plates"]
+include = ["lama_fp32.onnx"]
+optional = true  # without it, text outside speech bubbles stays on the plate
+source = "https://huggingface.co/Carve/LaMa-ONNX"
+
+[[candidate]]
+id = "depth-anything-v2-small"
+repo = "depth-anything/Depth-Anything-V2-Small-hf"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["motion.depth"]
+include = ["model.safetensors", "config.json", "preprocessor_config.json"]
+source = "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf"
+
+[[candidate]]
+id = "sam2.1-hiera-small"
+repo = "facebook/sam2.1-hiera-small"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["motion.depth"]
+include = ["*.safetensors", "config.json", "preprocessor_config.json", "processor_config.json"]
+optional = true  # without it, the nearest parallax layer is cut by depth alone
+source = "https://huggingface.co/facebook/sam2.1-hiera-small"
+
+[[candidate]]
+id = "qwen3-tts-voicedesign"
+repo = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["voice.design"]
+include = ["*.safetensors", "*.json", "*.txt"]
+exclude = ["*.py"]
+source = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+
+[[candidate]]
+id = "qwen3-tts-base"
+repo = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+license = "Apache-2.0"
+hub_license = "apache-2.0"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["voice.synthesize"]
+include = ["*.safetensors", "*.json", "*.txt"]
+exclude = ["*.py"]
+source = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+
+[[candidate]]
+id = "audioseal"
+repo = "facebook/audioseal"
+license = "MIT"
+hub_license = "mit"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["voice.synthesize"]
+include = []
+source = "https://huggingface.co/facebook/audioseal"
+
+# AudioSeal ships pickle checkpoints only. They are downloaded and hashed, then converted
+# with a restricted unpickler that never runs checkpoint code (src/mangamotion/core/convert.py).
+[[candidate.convert]]
+from_path = "generator_base.pth"
+path = "generator_base.safetensors"
+convert = "torch-state-dict"
+
+[[candidate.convert]]
+from_path = "detector_base.pth"
+path = "detector_base.safetensors"
+convert = "torch-state-dict"
