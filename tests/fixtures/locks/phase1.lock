@@ -120,3 +120,42 @@ sha256 = "7206e6d5b124442a9b202c182f64e0243fd492b69bdfa98fe603c6ecbfb066ce"
 from_path = "generator_base.pth"
 from_sha256 = "e8450ac00eb239707dc6c4f46f6607ed281145d8c2f4f992adeaab365c2dec5d"
 convert = "torch-state-dict"
+
+[[model]]
+id = "anime-person-detection"
+repo = "example/anime-person-detection"
+revision = "5b1f4e6c2f0c4b8e9a7d3c2b1a0f9e8d7c6b5a49"
+license = "MIT"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "person_detect_v1.1_m/model.onnx"
+sha256 = "3f0a9d2c6b5e4a1f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a392817"
+
+[[model]]
+id = "anime-head-detection"
+repo = "example/anime-head-detection"
+revision = "a7c3e9f1b2d4c6e8f0a1b3c5d7e9f1a2b4c6d8e0"
+license = "MIT"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "head_detect_v2.0_s/model.onnx"
+sha256 = "9e8d7c6b5a4938271605f4e3d2c1b0a99f8e7d6c5b4a39281706f5e4d3c2b1a0"
+
+[[model]]
+id = "ccip"
+repo = "example/ccip"
+revision = "0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e"
+license = "OpenRAIL"
+license_tag = "OR"
+profiles = ["clean", "research"]
+stages = []
+
+[[model.files]]
+path = "ccip-caformer-24-randaug-pruned/model_feat.onnx"
+sha256 = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"

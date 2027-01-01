@@ -15,3 +15,11 @@ height = 1080
 loudness_lufs = -14.0
 cache_dir = ".mmcache"
 seed = 0
+# Phase 2, Gate 1: "required" stops before the voices until the chapter's cast.toml has
+# reviewed = true (write the draft with `mangamotion cast init`); "auto" goes on with a draft.
+cast_review = "required"
+# Below 1 splits look-alike characters more readily, above 1 merges more (CCIP threshold factor).
+cast_cluster_factor = 1.0
+# Speaker links below this confidence are checked by the language model and listed for review.
+speaker_review_below = 0.6
+speaker_llm_check = true

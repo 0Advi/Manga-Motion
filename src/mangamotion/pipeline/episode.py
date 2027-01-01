@@ -24,6 +24,17 @@ def with_registry_hash(settings: Settings) -> Settings:
     return settings.model_copy(update={"voice_registry_sha": digest})
 
 
+def default_cast_file(chapter: Path) -> Path:
+    """Where a chapter's cast file lives: inside a page folder, or next to a .cbz."""
+    return chapter / "cast.toml" if chapter.is_dir() else chapter.with_name(f"{chapter.stem}.cast.toml")
+
+
+def with_cast_file(settings: Settings, path: Path) -> Settings:
+    """Point the settings at a cast file and put its hash in, so editing the cast recomputes what follows Gate 1."""
+    digest = sha256_bytes(path.read_bytes()) if path.is_file() else ""
+    return settings.model_copy(update={"cast_file": path, "cast_file_sha": digest})
+
+
 def build_hub(
     settings: Settings,
     report: LockReport,

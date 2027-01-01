@@ -15,7 +15,7 @@ SECRET = re.compile(r"hf_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
 
 
 def test_both_notebooks_exist() -> None:
-    assert {p.name for p in NOTEBOOKS} == {"mangamotion_phase1_colab.ipynb", "mangamotion_phase1_kaggle.ipynb"}
+    assert {p.name for p in NOTEBOOKS} == {"mangamotion_colab.ipynb", "mangamotion_kaggle.ipynb"}
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.stem)
@@ -34,5 +34,5 @@ def test_notebook_is_valid_and_clean(path: Path) -> None:
         python = "\n".join("" if ln.lstrip().startswith(("!", "%")) else ln for ln in source.splitlines())
         ast.parse(python)
     commands = text.replace("\\n", "\n")
-    for step in ("lock resolve", "models fetch", "doctor", "mangamotion demo", "mangamotion run"):
+    for step in ("lock resolve", "models fetch", "doctor", "mangamotion demo", "cast init", "cast check", "mangamotion run"):
         assert step in commands, step

@@ -1,4 +1,4 @@
-"""The Phase 1 stage graph with real models: a chapter in, a voiced and subtitled motion comic out.
+"""The model stage graph: a chapter in, a voiced and subtitled motion comic out.
 
 Same runner, same cache and same contracts as the dry run; only the stage bodies differ.
 Each stage asks the :class:`~mangamotion.pipeline.models.ModelHub` for the engine of a
@@ -6,9 +6,13 @@ role, and its cache key carries the exact model revisions it used (from ``models
 so re-pinning one model recomputes exactly the stages downstream of it. Images and audio
 go to the blob store and are referenced by sha256.
 
-Order matters for the GPU: translation and the director share the VLM, so they run back
-to back and it loads once; TTS and the watermark model are loaded one after the other
-inside the voice stage.
+Order matters for the GPU: the speaker check, translation and the director share the VLM,
+so they run back to back and it loads once; TTS and the watermark model are loaded one
+after the other inside the voice stage.
+
+Phase 2 adds the cast: characters are detected and grouped (``cast.characters``), every
+bubble is linked to a character (``speakers.link``), and Gate 1 (``cast.review``) applies
+the user's cast file, which names the characters once and gives each its own voice.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from mangamotion.core.contracts import (
     Episode,
     Page,
     ShotPlan,
+    TextKind,
     Timeline,
     TimelineShot,
 )
@@ -112,8 +117,142 @@ def read_text(ctx: StageContext) -> Any:
 
 
 def find_cast(ctx: StageContext) -> Any:
-    """Phase 2 adds character detection, CCIP clustering and Gate 1. Phase 1 has no cast."""
-    return {"cast": []}
+    """Detect the characters in every panel, crop them and group the crops by appearance (CCIP)."""
+    from mangamotion.cast.detect import CastParams, assign_clusters, crop, find_characters
+
+    blobs, hub = _blobs(ctx), _hub(ctx)
+    pages = _pages(ctx.inputs["ingest.layout"])
+    if not hub.has("character_detector"):
+        return {"detections": [], "clustered": False, "threshold": None, "blobs": []}
+    params = CastParams(cluster_factor=ctx.settings.cast_cluster_factor)
+    detector = hub.engine("character_detector")
+    people = {p.id: [d for d in detector.detect(decode_image(blobs.get(p.sha256))) if "person" in d.label.lower()] for p in pages}
+    heads: dict[str, list[Any]] = {p.id: [] for p in pages}
+    if hub.has("head_detector"):
+        head_engine = hub.engine("head_detector")
+        heads = {
+            p.id: [d for d in head_engine.detect(decode_image(blobs.get(p.sha256))) if "head" in d.label.lower()] for p in pages
+        }
+    found = [d for p in pages for d in find_characters(p, people[p.id], heads[p.id], params)]
+    crops: list[Any] = []
+    refs: list[str] = []
+    by_page = {p.id: p for p in pages}
+    for page_id in sorted({d.page_id for d in found}):
+        rgb = decode_image(blobs.get(by_page[page_id].sha256))
+        for det in (d for d in found if d.page_id == page_id):
+            piece = crop(rgb, det.bbox)
+            crops.append(piece)
+            refs.append(blobs.put(encode_png(piece)))
+    order = [d for page_id in sorted({d.page_id for d in found}) for d in found if d.page_id == page_id]
+    differences, threshold = None, 0.0
+    if order and hub.has("character_embedder"):
+        embedder = hub.engine("character_embedder")
+        differences = embedder.differences(embedder.embed(crops))
+        threshold = float(embedder.threshold)
+    clustered = assign_clusters(order, differences, threshold, params)
+    dets = [d.model_copy(update={"crop_ref": ref}) for d, ref in zip(clustered, refs, strict=True)]
+    dets.sort(key=lambda d: d.id)
+    return {
+        "detections": [d.model_dump(mode="json") for d in dets],
+        "clustered": differences is not None,
+        "threshold": threshold if differences is not None else None,
+        "blobs": sorted(set(refs)),
+    }
+
+
+def _detections(data: Any) -> list[Any]:
+    from mangamotion.core.contracts import CharacterDetection
+
+    return [CharacterDetection.model_validate(d) for d in data["detections"]]
+
+
+def link_speakers(ctx: StageContext) -> Any:
+    """Find each bubble's tail and link it to a character; the language model breaks ties."""
+    from mangamotion.cast.speakers import TEMPLATE_VERSION, LinkParams, link_chapter, llm_check, needs_review
+    from mangamotion.cast.tails import find_tail
+    from mangamotion.core.contracts import TextKind
+
+    blobs = _blobs(ctx)
+    pages = _pages(ctx.inputs["ingest.ocr"])
+    dets = _detections(ctx.inputs["cast.characters"])
+    params = LinkParams(review_below=ctx.settings.speaker_review_below)
+    tails: dict[str, Any] = {}
+    panels_with_people = {d.panel_id for d in dets}
+    for page in pages:
+        gray = None
+        for panel in page.panels:
+            if panel.id not in panels_with_people:
+                continue
+            for block in panel.text_blocks:
+                if block.kind in {TextKind.DIALOGUE, TextKind.THOUGHT}:
+                    if gray is None:
+                        gray = decode_image(blobs.get(page.sha256), "L")
+                    tails[block.id] = find_tail(gray, block.bbox)
+    links = link_chapter(pages, dets, tails, params)
+    checked = 0
+    if ctx.settings.speaker_llm_check and dets:
+        from mangamotion.cast.speakers import NARRATOR
+
+        unsure = [
+            k
+            for k in links
+            if k.speaker not in (None, NARRATOR) and len(k.candidates) >= 2 and k.confidence < params.review_below
+        ]
+        if unsure:
+            links, checked = llm_check(_hub(ctx).engine("llm"), pages, links, params, seed=ctx.settings.seed)
+    return {
+        "links": [k.model_dump(mode="json") for k in links],
+        "review": needs_review(links, params),
+        "llm_checked": checked,
+        "template": TEMPLATE_VERSION,
+    }
+
+
+def review_cast(ctx: StageContext) -> Any:
+    """Gate 1: apply the user's cast file (or, with ``cast_review = "auto"``, a draft) to the clusters and links."""
+    from mangamotion.cast.castfile import GateError, draft_cast, parse_cast, resolve, summarise_clusters
+    from mangamotion.core.config import CastReview
+    from mangamotion.core.contracts import SpeakerLink
+
+    pages = _pages(ctx.inputs["ingest.ocr"])
+    dets = _detections(ctx.inputs["cast.characters"])
+    linked = ctx.inputs["speakers.link"]
+    links = [SpeakerLink.model_validate(k) for k in linked["links"]]
+    path = ctx.settings.cast_file
+    if path is not None and path.is_file():
+        cast, source = parse_cast(path.read_text(encoding="utf-8")), "file"
+    else:
+        index = {p.id: p.index for p in pages}
+        cast, source = draft_cast(summarise_clusters(dets, index), links, linked["review"]), "draft"
+    if ctx.settings.cast_review is CastReview.REQUIRED and not cast.reviewed:
+        where = str(path) if path is not None else "the chapter's cast.toml"
+        if source == "draft":
+            raise GateError(
+                f"Gate 1: the cast has not been reviewed. Run `mangamotion cast init` to write {where}, name the characters, "
+                'then set reviewed = true and run again (or set cast_review = "auto" to go on with placeholder names).'
+            )
+        raise GateError(f"Gate 1: {where} still says reviewed = false. Finish the review, set reviewed = true and run again.")
+    registry = _registry(ctx)
+    res = resolve(cast, dets, links, {v.id: v.watermark_payload for v in registry.voices.values()})
+    return {
+        "source": source,
+        "reviewed": res.reviewed,
+        "cast": [c.model_dump(mode="json") for c in res.cast],
+        "cluster_cast": res.cluster_cast,
+        "links": [k.model_dump(mode="json") for k in res.links],
+        "voices": [v.model_dump(mode="json") for v in res.voices],
+        "line_voices": res.line_voices,
+        "panel_characters": res.panel_characters,
+        "warnings": res.warnings,
+    }
+
+
+def _speaker_names(ctx: StageContext) -> dict[str, str]:
+    """block id -> the speaker's display name, from Gate 1."""
+    review = ctx.inputs["cast.review"]
+    names = {c["id"]: c["display_name"] for c in review["cast"]}
+    names["narrator"] = "Narrator"
+    return {k["block_id"]: names[k["speaker"]] for k in review["links"] if k.get("speaker") in names}
 
 
 # ---- script and plan ---------------------------------------------------------------------
@@ -123,7 +262,7 @@ def write_script(ctx: StageContext) -> Any:
     from mangamotion.script.translate import TEMPLATE_VERSION, source_lines, translate
 
     pages = _pages(ctx.inputs["ingest.ocr"])
-    lines = source_lines(pages)
+    lines = source_lines(pages, _speaker_names(ctx))
     if ctx.settings.source_language == ctx.settings.dub_language:
         result = {ln.block_id: {"translation": ln.text, "emotion": "neutral"} for ln in lines}
         return {"lang": ctx.settings.dub_language, "lines": result, "missing": [], "template": "copy"}
@@ -233,14 +372,32 @@ def render_shots(ctx: StageContext) -> Any:
 # ---- voices and audio --------------------------------------------------------------------
 
 
-def _registry(ctx: StageContext) -> Any:
-    from mangamotion.voice.registry import VoiceRegistryError, load_registry
+def _registry(ctx: StageContext, with_cast: bool = False) -> Any:
+    """The voice registry; with ``with_cast``, plus the voices Gate 1 made for the characters."""
+    from mangamotion.core.contracts import VoiceAsset
+    from mangamotion.voice.registry import VoiceRegistryError, load_registry, with_voices
 
     path = Path(str(ctx.settings.voice_registry))
     registry = load_registry(path)
+    if with_cast:
+        registry = with_voices(registry, [VoiceAsset.model_validate(v) for v in ctx.inputs["cast.review"]["voices"]])
     if not registry.ok:
         raise VoiceRegistryError(f"{path}: " + "; ".join(registry.problems))
     return registry
+
+
+def _speakers(ctx: StageContext) -> dict[str, str]:
+    """block id -> who says it: a cast id, "narrator" or "unknown"."""
+    out = {}
+    for k in ctx.inputs["cast.review"]["links"]:
+        out[k["block_id"]] = k.get("speaker") or "unknown"
+    return out
+
+
+def _assign(ctx: StageContext, registry: Any, lines: list[Any]) -> dict[str, str]:
+    from mangamotion.voice.synth import assign_voices
+
+    return assign_voices(lines, registry, cast_voices=ctx.inputs["cast.review"]["line_voices"])
 
 
 def _script_lines(ctx: StageContext) -> list[Any]:
@@ -259,11 +416,11 @@ def _script_lines(ctx: StageContext) -> list[Any]:
 
 
 def design_voices(ctx: StageContext) -> Any:
-    from mangamotion.voice.synth import assign_voices, design_reference
+    from mangamotion.voice.synth import design_reference
 
     blobs, hub = _blobs(ctx), _hub(ctx)
-    registry = _registry(ctx)
-    used = sorted(set(assign_voices(_script_lines(ctx), registry).values()))
+    registry = _registry(ctx, with_cast=True)
+    used = sorted(set(_assign(ctx, registry, _script_lines(ctx)).values()))
     refs: dict[str, dict[str, Any]] = {}
     if used:
         designer = hub.engine("voice_design")
@@ -276,12 +433,13 @@ def design_voices(ctx: StageContext) -> Any:
 
 def synthesize_voices(ctx: StageContext) -> Any:
     from mangamotion.backends.engines import VoiceReference
-    from mangamotion.voice.synth import assign_voices, speak_lines, watermark_line
+    from mangamotion.voice.synth import speak_lines, watermark_line
 
     blobs, hub = _blobs(ctx), _hub(ctx)
-    registry = _registry(ctx)
+    registry = _registry(ctx, with_cast=True)
     lines = _script_lines(ctx)
-    voices = assign_voices(lines, registry)
+    voices = _assign(ctx, registry, lines)
+    speakers = _speakers(ctx)
     refs = ctx.inputs["voice.design"]["references"]
     spoken: dict[str, tuple[Array, int]] = {}
     by_voice: dict[str, list[Any]] = {}
@@ -309,7 +467,8 @@ def synthesize_voices(ctx: StageContext) -> Any:
             {
                 "line_id": line.line_id,
                 "panel_id": line.panel_id,
-                "speaker": voice.id,
+                "speaker": "narrator" if line.kind is TextKind.NARRATION else speakers.get(line.line_id, "unknown"),
+                "voice": voice.id,
                 "kind": line.kind.value,
                 "text": line.text,
                 "emotion": line.emotion,
@@ -370,12 +529,15 @@ def render_episode(ctx: StageContext) -> Any:
     for x in ctx.inputs["voice.synthesize"]["lines"]:
         t0, t1 = mixed["line_times"][x["line_id"]]
         dialogue.append(
-            DialogueLine(line_id=x["line_id"], speaker=x["speaker"], text=x["text"], audio=x["audio"], start=t0, end=t1)
+            DialogueLine(
+                line_id=x["line_id"], speaker=x["speaker"], voice=x["voice"], text=x["text"], audio=x["audio"], start=t0, end=t1
+            )
         )
-    ass = render_ass(dialogue, width=ctx.settings.width, height=ctx.settings.height)
+    names = {c["id"]: c["display_name"] for c in ctx.inputs["cast.review"]["cast"]}
+    ass = render_ass(dialogue, width=ctx.settings.width, height=ctx.settings.height, speaker_names=names)
     subs = blobs.put(ass.encode("utf-8"))
-    registry = _registry(ctx)
-    used_voices = [registry.get(v) for v in sorted({d.speaker for d in dialogue})]
+    registry = _registry(ctx, with_cast=True)
+    used_voices = [registry.get(v) for v in sorted({d.voice for d in dialogue if d.voice})]
     used_models = hub.active_models()
     credits = render_credits(
         title=ctx.chapter.name,
@@ -410,13 +572,39 @@ Roles = list[str]
 _SPEC: list[tuple[str, str, tuple[str, ...], Callable[[StageContext], Any], Roles, tuple[str, ...], bool]] = [
     # name, version, needs, run, roles, params, uses_chapter
     ("ingest.import", "1", (), import_pages, [], ("source_language",), True),
-    ("ingest.layout", "1", ("ingest.import",), detect_layout, ["text_detector"], ("source_language",), False),
+    ("ingest.layout", "2", ("ingest.import",), detect_layout, ["text_detector"], ("source_language",), False),
     ("ingest.ocr", "1", ("ingest.layout",), read_text, ["ocr"], (), False),
-    ("cast.characters", "1", ("ingest.layout",), find_cast, [], (), False),
     (
-        "script.translate",
+        "cast.characters",
+        "2",
+        ("ingest.layout",),
+        find_cast,
+        ["character_detector", "head_detector", "character_embedder"],
+        ("cast_cluster_factor",),
+        False,
+    ),
+    (
+        "speakers.link",
         "1",
         ("ingest.ocr", "cast.characters"),
+        link_speakers,
+        ["llm"],
+        ("speaker_review_below", "speaker_llm_check"),
+        False,
+    ),
+    (
+        "cast.review",
+        "1",
+        ("ingest.ocr", "cast.characters", "speakers.link"),
+        review_cast,
+        [],
+        ("cast_file_sha", "cast_review", "voice_registry_sha"),
+        False,
+    ),
+    (
+        "script.translate",
+        "2",
+        ("ingest.ocr", "cast.review"),
         write_script,
         ["llm"],
         ("source_language", "dub_language"),
@@ -428,8 +616,8 @@ _SPEC: list[tuple[str, str, tuple[str, ...], Callable[[StageContext], Any], Role
     ("motion.render_shots", "1", ("direct.plan", "art.clean_plates", "motion.depth"), render_shots, [], (), False),
     (
         "voice.design",
-        "1",
-        ("ingest.ocr", "script.translate"),
+        "2",
+        ("ingest.ocr", "script.translate", "cast.review"),
         design_voices,
         ["voice_design"],
         ("dub_language", "voice_registry_sha"),
@@ -437,8 +625,8 @@ _SPEC: list[tuple[str, str, tuple[str, ...], Callable[[StageContext], Any], Role
     ),
     (
         "voice.synthesize",
-        "1",
-        ("ingest.ocr", "script.translate", "voice.design"),
+        "2",
+        ("ingest.ocr", "script.translate", "cast.review", "voice.design"),
         synthesize_voices,
         ["voice_clone", "watermark"],
         ("dub_language", "voice_registry_sha"),
@@ -447,8 +635,8 @@ _SPEC: list[tuple[str, str, tuple[str, ...], Callable[[StageContext], Any], Role
     ("audio.mix", "1", ("direct.plan", "voice.synthesize"), mix_audio, [], ("loudness_lufs",), False),
     (
         "edit.render",
-        "1",
-        ("direct.plan", "motion.render_shots", "voice.synthesize", "audio.mix"),
+        "2",
+        ("direct.plan", "cast.review", "motion.render_shots", "voice.synthesize", "audio.mix"),
         render_episode,
         [],
         ("profile", "fps", "width", "height", "loudness_lufs", "source_credit", "voice_registry_sha"),
@@ -458,7 +646,7 @@ _SPEC: list[tuple[str, str, tuple[str, ...], Callable[[StageContext], Any], Role
 
 
 def model_stages(hub: ModelHub) -> tuple[Stage, ...]:
-    """The Phase 1 graph, with each stage's model refs taken from the lock (missing required models fail here)."""
+    """The model graph, with each stage's model refs taken from the lock (missing required models fail here)."""
     stages = []
     for name, version, needs, run, roles, params, uses_chapter in _SPEC:
         model, revision, tag = hub.refs(roles)

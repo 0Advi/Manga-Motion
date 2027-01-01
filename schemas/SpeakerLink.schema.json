@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "LinkMethod": {
+      "enum": [
+        "tail",
+        "nearest",
+        "only",
+        "llm",
+        "narration",
+        "none",
+        "human"
+      ],
+      "title": "LinkMethod",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Who says one text block, how sure the linker is and why.",
+  "properties": {
+    "block_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Block Id",
+      "type": "string"
+    },
+    "candidates": {
+      "additionalProperties": {
+        "type": "number"
+      },
+      "default": {},
+      "title": "Candidates",
+      "type": "object"
+    },
+    "confidence": {
+      "default": 0.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "method": {
+      "$ref": "#/$defs/LinkMethod",
+      "default": "none"
+    },
+    "speaker": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Speaker"
+    },
+    "tail_tip": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Tail Tip"
+    }
+  },
+  "required": [
+    "block_id"
+  ],
+  "title": "SpeakerLink",
+  "type": "object"
+}

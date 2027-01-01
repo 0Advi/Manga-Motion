@@ -5,8 +5,8 @@ and free text (narration boxes, sound effects). Each text box goes to the panel 
 overlaps most, gets a kind (dialogue, narration or SFX) and a reading position. Free text
 that is lettered large is treated as a sound effect, because the clean detector has no
 SFX class. Sound effects are lettered much bigger than dialogue, so the test is the
-lettering size: free text whose short side is well above the page's typical dialogue
-column is an SFX. The ratio is a parameter, so the eval set can tune it.
+lettering size: free text whose short side is well above the width of one column of the
+page's dialogue lettering is an SFX. The ratio is a parameter, so the eval set can tune it.
 """
 
 from __future__ import annotations
@@ -91,7 +91,9 @@ def build_page(
     dialogue_sides = sorted(
         min(d.w, d.h) for d in text_boxes if normalise_label(d.label) == "text_bubble" and d.score >= p.min_score
     )
-    glyph = dialogue_sides[len(dialogue_sides) // 2] if dialogue_sides else p.fallback_glyph_frac * page.width
+    # The lower quartile, not the median: a bubble of two or three columns has a short side two or three
+    # glyphs wide, so the narrow boxes are the ones that measure a single column of lettering.
+    glyph = dialogue_sides[len(dialogue_sides) // 4] if dialogue_sides else p.fallback_glyph_frac * page.width
     per_panel: dict[int, list[tuple[BBox, TextKind, float]]] = {i: [] for i in range(len(panels))}
     for d in text_boxes:
         label = normalise_label(d.label)

@@ -39,6 +39,32 @@ def _ocr(engine: Any, state: dict[str, Any]) -> str:
     return f"read {text[:20]!r} (confidence {conf:.2f}) from a demo bubble"
 
 
+def _people(engine: Any, state: dict[str, Any]) -> str:
+    import numpy as np
+
+    from mangamotion.demo import make_page
+
+    found = engine.detect(np.asarray(make_page(0, 600, 850, None)))
+    state["people"] = found
+    # The demo page's figures are simple shapes, so zero boxes is not a failure; a crash or a bad label is.
+    labels = sorted({d.label for d in found}) or ["none"]
+    return f"{len(found)} box(es) on the demo page (labels: {', '.join(labels)}); check on a real manga page too"
+
+
+def _embed(engine: Any, state: dict[str, Any]) -> str:
+    import numpy as np
+
+    a: Any = np.full((160, 96, 3), 230, dtype=np.uint8)
+    a[20:60, 30:66] = 40
+    b = a.copy()
+    b[70:150, 20:76] = 90
+    feats = engine.embed([a, a.copy(), b])
+    d = np.asarray(engine.differences(feats))
+    if d.shape != (3, 3):
+        raise RuntimeError(f"differences came back as shape {d.shape}")
+    return f"{len(feats[0])}-d features; same crop differs by {float(d[0, 1]):.3f}, threshold {engine.threshold:.3f}"
+
+
 def _llm(engine: Any, state: dict[str, Any]) -> str:
     schema = {"type": "object", "properties": {"en": {"type": "string"}}, "required": ["en"], "additionalProperties": False}
     reply = engine.generate_json("Translate Japanese to English.", "猫が灯をともした。", schema, seed=0, max_tokens=64)
@@ -103,6 +129,9 @@ def _watermark(engine: Any, state: dict[str, Any]) -> str:
 CHECKS: dict[str, Check] = {
     "text_detector": _detector,
     "ocr": _ocr,
+    "character_detector": _people,
+    "head_detector": _people,
+    "character_embedder": _embed,
     "llm": _llm,
     "inpaint": _inpaint,
     "depth": _depth,

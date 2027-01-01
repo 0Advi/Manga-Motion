@@ -59,13 +59,19 @@ def run_pipeline(
     stages: tuple[Stage, ...] = STAGES,
     on_stage: Callable[[StageResult], None] | None = None,
     hub: Any = None,
+    stop_after: str | None = None,
 ) -> tuple[RunReport, dict[str, Any]]:
-    """Run every stage and return the report plus every stage's output, by stage name.
+    """Run every stage (or up to ``stop_after``) and return the report plus every stage's output, by stage name.
 
     A stage output that is a dict with a ``"blobs"`` list names the images and audio it made.
     A cache hit whose blobs are gone (a cache synced without its blob folder) is recomputed.
     """
     stages = stage_order(stages)
+    if stop_after is not None:
+        names = [st.name for st in stages]
+        if stop_after not in names:
+            raise ValueError(f"no stage named {stop_after!r}")
+        stages = stages[: names.index(stop_after) + 1]
     cache = Cache(settings.cache_dir)
     cache.sweep_tmp()
     blobs = BlobStore(settings.cache_dir)

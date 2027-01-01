@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from mangamotion.core.blobs import BlobStore
-from mangamotion.core.config import Settings
+from mangamotion.core.config import CastReview, Settings
 from mangamotion.core.contracts import Timeline
 from mangamotion.core.licenses import LicenseError, Profile
 from mangamotion.core.lock import load_lock, parse_lock_text
@@ -40,6 +40,7 @@ def settings(tmp_path: Path, **kw: object) -> Settings:
         voice_registry=ROOT / "voices" / "registry.toml",
         width=320,
         height=180,
+        cast_review=CastReview.AUTO,
     )
     return with_registry_hash(base.model_copy(update=kw))
 
@@ -65,8 +66,11 @@ def test_demo_chapter_to_a_voiced_timeline_then_from_cache(chapter: Path, tmp_pa
     assert timeline.episode.burn_in  # research profile
     voiced = out["voice.synthesize"]["lines"]
     # 13 text blocks minus 2 sound effects, which are not voiced
-    assert len(voiced) == 11 and {x["speaker"] for x in voiced} == {"narrator", "lead-a", "lead-b"}
-    assert all(x["watermark"]["payload"] in {1, 2, 3} for x in voiced)
+    assert len(voiced) == 11
+    # three characters found and drafted (Gate 1 on auto), each with its own designed voice
+    assert {x["speaker"] for x in voiced} == {"narrator", "char1", "char2", "char3"}
+    assert {x["voice"] for x in voiced} == {"narrator", "cast-char1", "cast-char2", "cast-char3"}
+    assert len({x["watermark"]["payload"] for x in voiced}) == 4
     starts = [d.start for d in timeline.dialogue]
     assert starts == sorted(starts) and all(d.end > d.start for d in timeline.dialogue)
     assert timeline.mix_ref and timeline.subtitles_ref and timeline.credits_ref
@@ -106,8 +110,10 @@ def test_editing_a_voice_reruns_only_the_voice_stages(chapter: Path, tmp_path: P
     ran = {n for n, st in zip(names, statuses, strict=True) if st == "ran"}
     assert {"voice.design", "voice.synthesize", "edit.render"} <= ran
     # Nothing upstream of the voices runs again (audio.mix too stays cached here, because the fake
-    # speaker's lines do not depend on the reference clip).
-    assert ran <= {"voice.design", "voice.synthesize", "audio.mix", "edit.render"}
+    # speaker's lines do not depend on the reference clip). Gate 1 re-checks the cast's watermark
+    # payloads against the registry, but its output is unchanged, so the script stays cached.
+    assert ran <= {"cast.review", "voice.design", "voice.synthesize", "audio.mix", "edit.render"}
+    assert "script.translate" not in ran
 
 
 def test_missing_required_model_is_a_clear_error(tmp_path: Path) -> None:

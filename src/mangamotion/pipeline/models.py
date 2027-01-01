@@ -28,6 +28,9 @@ from mangamotion.core.lock import LockedModel, LockReport
 DEFAULT_MODELS: dict[str, str] = {
     "text_detector": "comic-text-detector",
     "ocr": "manga-ocr",
+    "character_detector": "anime-person-detection",
+    "head_detector": "anime-head-detection",
+    "character_embedder": "ccip",
     "llm": "qwen3.5-9b",
     "inpaint": "lama",
     "depth": "depth-anything-v2-small",
@@ -37,12 +40,17 @@ DEFAULT_MODELS: dict[str, str] = {
     "watermark": "audioseal",
 }
 # Roles a run can do without: no LaMa means text outside bubbles stays, no SAM 2 means depth-only layers.
-OPTIONAL_ROLES = frozenset({"inpaint", "segment"})
+# With no character detector Gate 1 starts from an empty cast (characters and speakers set by hand); with no
+# head detector the head is guessed from the body box; with no CCIP every box is its own cluster to merge.
+OPTIONAL_ROLES = frozenset({"inpaint", "segment", "character_detector", "head_detector", "character_embedder"})
 
 # role -> "module:Class" of the real adapter; imported only when the role is used.
 ADAPTERS: dict[str, str] = {
     "text_detector": "mangamotion.backends.hf:RtDetrTextDetector",
     "ocr": "mangamotion.backends.hf:MangaOcr",
+    "character_detector": "mangamotion.backends.onnx:YoloOnnxDetector",
+    "head_detector": "mangamotion.backends.onnx:YoloOnnxDetector",
+    "character_embedder": "mangamotion.backends.onnx:CcipOnnx",
     "llm": "mangamotion.backends.llm:LlamaCppJson",
     "inpaint": "mangamotion.backends.onnx:LamaOnnx",
     "depth": "mangamotion.backends.hf:DepthAnything",
