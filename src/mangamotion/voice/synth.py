@@ -11,14 +11,15 @@ Every line then gets an AudioSeal watermark whose 16-bit payload is the voice's 
 payload, and the watermark is read back; a line that does not decode to its own payload
 fails the stage instead of shipping unmarked.
 
-Phase 1 has no speaker linking yet (that is Phase 2), so dialogue alternates between the
-registry's dialogue voices within a panel, which suits the common two-person exchange, and
-narration uses the narrator.
+Each line is spoken by its character's voice, as Gate 1 decided (the cast file gives every
+character a designed voice, or a registry voice by id). Narration uses the narrator. A
+line with no known speaker falls back to alternating between the registry's dialogue
+voices within its panel, which suits the common two-person exchange.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,6 +29,7 @@ from mangamotion.voice.registry import VoiceRegistry, VoiceRegistryError, lint_d
 
 Array = Any
 WATERMARK_BITS = 16
+CAST_PREFIX = "cast-"  # voices made at Gate 1 for one character; never used as a fallback for other lines
 REFERENCE_TEXT = {
     "en": "The rain stopped just before dawn, and for a moment the whole street was quiet enough to hear the river.",
     "ja": "夜明け前に雨がやんで、しばらくのあいだ、川の音が聞こえるほど街が静かになった。",
@@ -47,9 +49,15 @@ class Line:
     emotion: str = "neutral"
 
 
-def assign_voices(lines: Sequence[Line], registry: VoiceRegistry, narrator_id: str = "narrator") -> dict[str, str]:
-    """line_id -> voice id. SFX lines are not voiced."""
-    dialogue = sorted(v.id for v in registry.voices.values() if "dialogue" in v.allowed_uses)
+def assign_voices(
+    lines: Sequence[Line],
+    registry: VoiceRegistry,
+    narrator_id: str = "narrator",
+    cast_voices: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """line_id -> voice id. SFX lines are not voiced; ``cast_voices`` (line_id -> voice id) wins over the fallback."""
+    chosen = cast_voices or {}
+    dialogue = sorted(v.id for v in registry.voices.values() if "dialogue" in v.allowed_uses and not v.id.startswith(CAST_PREFIX))
     if narrator_id not in registry.voices:
         raise VoiceRegistryError(f"the registry has no {narrator_id!r} voice")
     if not dialogue:
@@ -62,6 +70,9 @@ def assign_voices(lines: Sequence[Line], registry: VoiceRegistry, narrator_id: s
         if line.kind is TextKind.NARRATION:
             out[line.line_id] = narrator_id
             continue
+        if line.line_id in chosen:
+            out[line.line_id] = registry.get(chosen[line.line_id]).id
+            continue
         n = turn.get(line.panel_id, 0)
         out[line.line_id] = dialogue[n % len(dialogue)]
         turn[line.panel_id] = n + 1
@@ -70,9 +81,9 @@ def assign_voices(lines: Sequence[Line], registry: VoiceRegistry, narrator_id: s
 
 def check_voice(voice: VoiceAsset) -> None:
     if voice.origin is VoiceOrigin.CONSENTED:
-        raise VoiceRegistryError(f"{voice.id}: consented voices need the consent slot, which arrives in Phase 2")
+        raise VoiceRegistryError(f"{voice.id}: consented voices need the consent slot, which is not built yet")
     if voice.origin is not VoiceOrigin.DESIGNED:
-        raise VoiceRegistryError(f"{voice.id}: Phase 1 synthesises designed voices only, not {voice.origin.value}")
+        raise VoiceRegistryError(f"{voice.id}: only designed voices are synthesised so far, not {voice.origin.value}")
     problems = lint_description(voice.description)
     if problems:
         raise VoiceRegistryError(f"{voice.id}: {problems[0]}")

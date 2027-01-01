@@ -1,4 +1,4 @@
-# The models Phase 1 pins, before they are pinned.
+# The models the pipeline pins (Phases 1 and 2), before they are pinned.
 #
 # `mangamotion lock resolve` reads this file on a machine that can reach huggingface.co
 # (the Colab and Kaggle notebooks do it in their first cells). For each candidate it asks
@@ -54,6 +54,52 @@ stages = ["ingest.ocr"]
 include = ["*.safetensors", "config.json", "preprocessor_config.json", "tokenizer_config.json", "special_tokens_map.json", "vocab.txt"]
 optional = true  # fallback; select it with [mangamotion.models] ocr = "manga-ocr-base"
 source = "https://huggingface.co/kha-white/manga-ocr-base"
+
+# ---- Phase 2: characters (cast.characters). All three are optional: without them Gate 1
+# starts from an empty cast and the user sets characters and speakers by hand. Repo layouts
+# follow dghs-imgutils 0.19 (MIT), which reads the same files. The Hub licenses below are the
+# research notes' reading and were NOT checked when this was written (the build machine could
+# not reach Hugging Face); if the Hub reports another license the candidate is skipped with a
+# message, and the model card decides what goes here.
+
+[[candidate]]
+id = "anime-person-detection"
+repo = "deepghs/anime_person_detection"
+license = "MIT"
+hub_license = "mit"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["cast.characters"]
+include = ["person_detect_v1.1_m/model.onnx", "person_detect_v1.1_m/model_type.json", "person_detect_v1.1_m/threshold.json"]
+optional = true
+source = "https://huggingface.co/deepghs/anime_person_detection"
+
+[[candidate]]
+id = "anime-head-detection"
+repo = "deepghs/anime_head_detection"
+license = "MIT"
+hub_license = "mit"
+license_tag = "P"
+profiles = ["clean", "research"]
+stages = ["cast.characters"]
+include = ["head_detect_v2.0_s/model.onnx", "head_detect_v2.0_s/model_type.json", "head_detect_v2.0_s/threshold.json"]
+optional = true  # without it the head is guessed from the top of the body box
+source = "https://huggingface.co/deepghs/anime_head_detection"
+
+[[candidate]]
+id = "ccip"
+repo = "deepghs/ccip_onnx"
+license = "OpenRAIL"
+hub_license = "openrail"
+license_tag = "OR"
+profiles = ["clean", "research"]
+stages = ["cast.characters"]
+include = [
+  "ccip-caformer-24-randaug-pruned/model_feat.onnx", "ccip-caformer-24-randaug-pruned/model_metrics.onnx",
+  "ccip-caformer-24-randaug-pruned/metrics.json", "ccip-caformer-24-randaug-pruned/cluster.json",
+]
+optional = true  # without it every character box is its own cluster, to merge by hand at Gate 1
+source = "https://huggingface.co/deepghs/ccip_onnx"
 
 [[candidate]]
 id = "qwen3.5-9b"

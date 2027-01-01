@@ -4,9 +4,11 @@
 # Descriptions describe a sound, never a person: "sounds like <actor>" fails the lint.
 # engine "<lock id>@lock" means the revision pinned for that id in models.lock.
 #
-# Phase 1 has no speaker linking yet (Phase 2), so dialogue alternates between the voices
-# whose allowed_uses include "dialogue", within each panel. Edit a description and the
-# voice stages run again: the registry's hash is part of their cache key.
+# Characters get their own voices at Gate 1, from the chapter's cast.toml (a description
+# there becomes a designed voice; voice_id = "lead-a" borrows one from here). The narrator
+# reads narration, and lines with no known speaker alternate between the voices below whose
+# allowed_uses include "dialogue", within each panel. Edit a description and the voice
+# stages run again: the registry's hash is part of their cache key.
 
 [[voice]]
 id = "narrator"

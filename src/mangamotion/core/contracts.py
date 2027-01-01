@@ -99,6 +99,40 @@ class CastEntry(Contract):
     lore_note: str | None = None
 
 
+class CharacterDetection(Contract):
+    """One character found in one panel, and the appearance cluster it was grouped into."""
+
+    id: Id
+    page_id: Id
+    panel_id: Id
+    bbox: BBox
+    head: BBox | None = None
+    score: float = Field(ge=0, le=1)
+    cluster_id: Id | None = None
+    crop_ref: Sha256 | None = None
+
+
+class LinkMethod(StrEnum):
+    TAIL = "tail"  # the bubble's tail points at the character
+    NEAREST = "nearest"  # no tail found: the nearest head in the panel
+    ONLY = "only"  # the only character in the panel
+    LLM = "llm"  # geometry was unsure; the language model chose from the dialogue
+    NARRATION = "narration"  # narration boxes go to the narrator
+    NONE = "none"  # no character to link (sound effects, empty panels)
+    HUMAN = "human"  # set by hand at Gate 1
+
+
+class SpeakerLink(Contract):
+    """Who says one text block, how sure the linker is and why."""
+
+    block_id: Id
+    speaker: Id | None = None
+    confidence: float = Field(default=0.0, ge=0, le=1)
+    method: LinkMethod = LinkMethod.NONE
+    candidates: dict[str, float] = {}
+    tail_tip: Point | None = None
+
+
 class VoiceOrigin(StrEnum):
     DESIGNED = "designed"  # invented from a text description, then frozen
     PRESET = "preset"  # a licensed engine preset (credit terms stored with it)
@@ -210,6 +244,7 @@ class Word(Contract):
 class DialogueLine(Contract):
     line_id: Id
     speaker: Id
+    voice: Id | None = None  # the registered voice that spoke it (the speaker is the character)
     text: str
     audio: Sha256 | None
     start: float = Field(ge=0)
@@ -267,6 +302,8 @@ ALL_CONTRACTS: tuple[type[Contract], ...] = (
     Panel,
     TextBlock,
     CastEntry,
+    CharacterDetection,
+    SpeakerLink,
     VoiceAsset,
     Shot,
     ShotPlan,

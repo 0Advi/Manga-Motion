@@ -1,7 +1,8 @@
 """An original demo chapter, drawn in code, so the pipeline can be shown without anyone's manga.
 
-Three pages, read right to left, with framed panels, simple drawn scenery, white speech
-bubbles holding vertical Japanese lines, a narration box and sound effects. The story and
+Three pages, read right to left, with framed panels, simple drawn scenery, three recurring
+characters drawn as simple shapes (Aoi, Ren and Mio), white speech bubbles whose tails
+point at the speaker, vertical Japanese lines, a narration box and sound effects. The story and
 every line are written for this repo, so the chapter is free to reuse under the repo's
 license. With a Japanese font installed (Colab and Kaggle: ``fonts-noto-cjk``) the text is
 real and the OCR can read it; without one, each character is drawn as a small ink block,
@@ -28,25 +29,36 @@ FONT_CANDIDATES = (
 class Bubble:
     text: str
     kind: str = "dialogue"  # dialogue, narration or sfx
+    speaker: str | None = None  # who says it (dialogue only): a key of CHARACTERS
 
+
+# The demo cast: drawn as simple shapes, each with its own silhouette and fill.
+CHARACTERS = ("aoi", "ren", "mio")
 
 # page -> panels (right to left, top to bottom) -> what is said in each
 STORY: list[list[list[Bubble]]] = [
     [
         [Bubble("海辺の町、冬。", "narration"), Bubble("ザザーン", "sfx")],
-        [Bubble("ここが、あの灯台？"), Bubble("うん。毎晩、誰かが灯をともしている。")],
-        [Bubble("でも、灯台守はもういないはず…")],
+        [Bubble("ここが、あの灯台？", speaker="aoi"), Bubble("うん。毎晩、誰かが灯をともしている。", speaker="ren")],
+        [Bubble("でも、灯台守はもういないはず…", speaker="aoi")],
     ],
     [
-        [Bubble("じゃあ、誰が？")],
+        [Bubble("じゃあ、誰が？", speaker="ren")],
         [Bubble("ギィ…", "sfx")],
-        [Bubble("扉が、開いてる。"), Bubble("行ってみよう。")],
+        [Bubble("扉が、開いてる。", speaker="aoi"), Bubble("行ってみよう。", speaker="ren")],
     ],
     [
         [Bubble("二人は階段をのぼった。", "narration")],
-        [Bubble("待って、私も行く！")],
-        [Bubble("…あれは、猫？"), Bubble("灯をともしていたのは、君だったの？")],
+        [Bubble("待って、私も行く！", speaker="mio")],
+        [Bubble("…あれは、猫？", speaker="aoi"), Bubble("灯をともしていたのは、君だったの？", speaker="ren")],
     ],
+]
+
+# page -> panels -> who is in the panel, from right to left
+CAST_IN_PANEL: list[list[tuple[str, ...]]] = [
+    [(), ("ren", "aoi"), ("aoi", "ren")],
+    [("ren",), ("aoi", "ren"), ("ren", "aoi")],
+    [(), ("mio",), ("ren", "mio", "aoi")],
 ]
 
 
@@ -69,7 +81,7 @@ def _panel_boxes(width: int, height: int, margin: int, gutter: int, page: int) -
     return [right, left, bottom]
 
 
-def _scenery(draw: Any, box: tuple[int, int, int, int], rng: random.Random) -> None:
+def _scenery(draw: Any, box: tuple[int, int, int, int], rng: random.Random, figure: bool = True) -> None:
     x0, y0, x1, y1 = box
     horizon = y0 + int((y1 - y0) * rng.uniform(0.45, 0.7))
     for i in range(0, y1 - horizon, 6):  # sea hatching
@@ -85,8 +97,65 @@ def _scenery(draw: Any, box: tuple[int, int, int, int], rng: random.Random) -> N
     )
     fx = x0 + int((x1 - x0) * rng.uniform(0.1, 0.35))
     fh = (y1 - y0) // 3
-    draw.ellipse((fx - fh // 8, y1 - fh - fh // 4, fx + fh // 8, y1 - fh), fill=(30, 30, 30))
-    draw.rectangle((fx - fh // 6, y1 - fh, fx + fh // 6, y1 - 4), fill=(55, 55, 55))
+    if figure:  # a distant passer-by, only in panels without the cast
+        draw.ellipse((fx - fh // 8, y1 - fh - fh // 4, fx + fh // 8, y1 - fh), fill=(30, 30, 30))
+        draw.rectangle((fx - fh // 6, y1 - fh, fx + fh // 6, y1 - 4), fill=(55, 55, 55))
+
+
+def _character(
+    draw: Any, name: str, cx: int, floor: int, height: int
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Draw one cast member standing on ``floor``. Returns (body box, head box)."""
+    if name == "mio":
+        height = int(height * 0.72)
+    head_r = max(6, height // 7)
+    top = floor - height
+    hx, hy = cx, top + head_r
+    w = max(10, height // 3)
+    ink, skin = (20, 20, 20), (235, 235, 235)
+    if name == "aoi":  # long dark hair, a grey dress
+        draw.rectangle((hx - head_r - 3, hy, hx + head_r + 3, hy + head_r * 3), fill=ink)
+        draw.polygon(
+            [(cx - w // 2, hy + head_r), (cx + w // 2, hy + head_r), (cx + w, floor), (cx - w, floor)], fill=(110, 110, 110)
+        )
+    elif name == "ren":  # short hair, a striped shirt
+        draw.rectangle((cx - w // 2, hy + head_r, cx + w // 2, floor), fill=(245, 245, 245), outline=ink, width=2)
+        for y in range(hy + head_r + 4, floor, 8):
+            draw.line((cx - w // 2, y, cx + w // 2, y), fill=ink, width=3)
+    else:  # mio: pigtails, a dark dotted smock
+        draw.ellipse((hx - head_r * 2, hy - head_r // 2, hx - head_r, hy + head_r // 2), fill=ink)
+        draw.ellipse((hx + head_r, hy - head_r // 2, hx + head_r * 2, hy + head_r // 2), fill=ink)
+        draw.rectangle((cx - w // 2, hy + head_r, cx + w // 2, floor), fill=(60, 60, 60))
+        for y in range(hy + head_r + 6, floor - 2, 10):
+            for x in range(cx - w // 2 + 4, cx + w // 2 - 2, 10):
+                draw.ellipse((x, y, x + 4, y + 4), fill=(230, 230, 230))
+    draw.ellipse((hx - head_r, hy - head_r, hx + head_r, hy + head_r), fill=skin, outline=ink, width=3)
+    if name == "ren":
+        draw.chord((hx - head_r, hy - head_r, hx + head_r, hy + head_r), 180, 360, fill=ink)
+    elif name == "aoi":
+        draw.chord((hx - head_r, hy - head_r, hx + head_r, hy + head_r), 190, 350, fill=ink)
+    body = (cx - max(w, head_r * 2) - 4, top - 2, cx + max(w, head_r * 2) + 4, floor)
+    if name == "mio":
+        body = (hx - head_r * 2 - 2, top - 2, hx + head_r * 2 + 2, floor)
+    head = (hx - head_r, hy - head_r, hx + head_r, hy + head_r)
+    return body, head
+
+
+def _tail(draw: Any, shape: tuple[int, int, int, int], target: tuple[int, int], outline: int = 3) -> None:
+    """A speech-bubble tail from the ellipse ``shape`` towards ``target``; call before the inset fill."""
+    import math
+
+    x0, y0, x1, y1 = shape
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    angle = math.atan2((target[1] - cy) / ry, (target[0] - cx) / rx)
+    spread = 0.22
+    base = [(cx + 0.8 * rx * math.cos(angle + d), cy + 0.8 * ry * math.sin(angle + d)) for d in (-spread, spread)]
+    edge = (cx + rx * math.cos(angle), cy + ry * math.sin(angle))
+    dx, dy = target[0] - edge[0], target[1] - edge[1]
+    dist = math.hypot(dx, dy) or 1.0
+    reach = min(max(0.6 * dist, 0.45 * min(rx, ry)), 1.1 * min(rx, ry))
+    tip = (edge[0] + dx / dist * reach, edge[1] + dy / dist * reach)
+    draw.polygon([base[0], tip, base[1]], fill=(255, 255, 255), outline=(0, 0, 0), width=outline)
 
 
 def _vertical_text(
@@ -129,12 +198,23 @@ def make_page(
     font = ImageFont.truetype(font_path, size) if font_path else None
     for p, box in enumerate(_panel_boxes(width, height, margin, gutter, index)):
         x0, y0, x1, y1 = box
-        _scenery(draw, box, rng)
+        present = CAST_IN_PANEL[index % len(CAST_IN_PANEL)][p]
+        _scenery(draw, box, rng, figure=not present)
+        heads: dict[str, tuple[int, int]] = {}
+        for k, name in enumerate(present):  # right to left, standing on the panel floor
+            cx = x1 - int((x1 - x0) * (k + 0.7) / (len(present) + 0.4))
+            body, head = _character(draw, name, cx, y1 - max(4, height // 200), int((y1 - y0) * 0.32))
+            note("person", body)
+            note("head", head)
+            heads[name] = ((head[0] + head[2]) // 2, (head[1] + head[3]) // 2)
         draw.rectangle(box, outline=(0, 0, 0), width=max(3, width // 300))
         bubbles = STORY[index % len(STORY)][p]
         slot_right = x1 - size
         for bubble in bubbles:
-            max_chars = max(3, (y1 - y0) // int(size * 1.1) - 4)
+            if bubble.kind == "dialogue":  # speech bubbles stay above the cast's heads
+                max_chars = max(3, int(0.6 * (y1 - y0)) // int(size * 1.1) - 1)
+            else:
+                max_chars = max(3, (y1 - y0) // int(size * 1.1) - 4)
             n_cols = -(-len(bubble.text) // max_chars)
             bw = n_cols * int(size * 1.2)
             bh = min(len(bubble.text), max_chars) * int(size * 1.1)
@@ -157,6 +237,9 @@ def make_page(
             else:
                 shape = (left - pad * 2, top - pad * 2, slot_right + pad * 2, top + bh + pad * 2)
                 draw.ellipse(shape, fill=(255, 255, 255), outline=(0, 0, 0), width=3)
+                if bubble.speaker in heads:
+                    _tail(draw, shape, heads[bubble.speaker])
+                    draw.ellipse((shape[0] + 4, shape[1] + 4, shape[2] - 4, shape[3] - 4), fill=(255, 255, 255))
                 note("bubble", shape)
             text_box = _vertical_text(draw, bubble.text, slot_right, top, size, font, max_chars)
             note("text_free" if bubble.kind == "narration" else "text_bubble", text_box)

@@ -46,6 +46,8 @@ gpu = [
     "omegaconf>=2.3",
     "scipy>=1.11",
 ]
+# The Gate 1 review app (`mangamotion cast review`). Without it, edit cast.toml by hand.
+ui = ["gradio>=5.9,<6", "pillow>=10.1", "numpy>=1.26"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "pillow>=10.1", "numpy>=1.26"]
 
 [project.scripts]
@@ -89,7 +91,7 @@ follow_imports = "skip"
 module = [
     "torch", "torch.*", "transformers", "transformers.*", "safetensors", "safetensors.*", "onnxruntime", "onnxruntime.*",
     "llama_cpp", "llama_cpp.*", "qwen_tts", "qwen_tts.*", "audioseal", "audioseal.*", "omegaconf", "omegaconf.*",
-    "scipy", "scipy.*",
+    "scipy", "scipy.*", "gradio", "gradio.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"

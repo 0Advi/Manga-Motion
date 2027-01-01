@@ -18,6 +18,11 @@ class Hardware(StrEnum):
     KAGGLE_2XT4 = "kaggle-2xt4"
 
 
+class CastReview(StrEnum):
+    REQUIRED = "required"  # stop before the voices until cast.toml is reviewed (Gate 1)
+    AUTO = "auto"  # go on with a draft cast (placeholder names and voices), for demos and tests
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -39,6 +44,13 @@ class Settings(BaseModel):
     voice_registry_sha: str = ""  # filled in from the registry file, so editing a voice recomputes the voice stages
     source_credit: str = "an original or free-to-reuse manga chapter"
     models: dict[str, str] = {}  # role -> models.lock id, overriding pipeline.models.DEFAULT_MODELS
+    # Phase 2: characters, speakers and Gate 1
+    cast_file: Path | None = None  # the chapter's cast.toml (the CLI defaults it to next to the chapter)
+    cast_file_sha: str = ""  # filled in from the cast file, so editing the cast recomputes what comes after Gate 1
+    cast_review: CastReview = CastReview.REQUIRED
+    cast_cluster_factor: float = Field(default=1.0, gt=0, le=3)
+    speaker_review_below: float = Field(default=0.6, ge=0, le=1)
+    speaker_llm_check: bool = True
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

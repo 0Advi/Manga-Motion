@@ -16,7 +16,7 @@ Array = Any  # numpy.ndarray; kept loose so the core does not import numpy at ty
 
 @dataclass(frozen=True)
 class Detection:
-    label: str  # normalised: "bubble", "text_bubble", "text_free" or "panel"
+    label: str  # normalised: "bubble", "text_bubble", "text_free" or "panel"; character detectors: "person", "head"
     x: float
     y: float
     w: float
@@ -26,6 +26,20 @@ class Detection:
 
 class Detector(Protocol):
     def detect(self, image: Array) -> list[Detection]: ...
+
+
+class CharacterEmbedder(Protocol):
+    """Appearance features for character crops (CCIP), and how different two characters look."""
+
+    threshold: float  # differences at or below this mean "the same character"
+
+    def embed(self, crops: list[Array]) -> list[Array]:
+        """One float32 feature vector per RGB crop."""
+        ...
+
+    def differences(self, features: list[Array]) -> Array:
+        """Symmetric NxN float matrix of pairwise differences (0 = identical)."""
+        ...
 
 
 class OcrEngine(Protocol):

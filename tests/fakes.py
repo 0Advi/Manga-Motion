@@ -37,6 +37,44 @@ class FakeDetector:
         return []
 
 
+class FakeCharacterDetector:
+    """The demo generator's own person and head boxes, for whichever demo page it is shown."""
+
+    def __init__(self, pages: list[tuple[Any, list[Detection]]], label: str = "person") -> None:
+        self.pages = pages
+        self.label = label
+
+    def detect(self, image: Any) -> list[Detection]:
+        for arr, boxes in self.pages:
+            if arr.shape == image.shape and np.array_equal(arr, image):
+                return [b for b in boxes if b.label == self.label]
+        return []
+
+
+class FakeEmbedder:
+    """A small grey thumbnail as the feature, cosine distance as the metric: enough to tell the demo cast apart."""
+
+    threshold = 0.2
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def embed(self, crops: list[Any]) -> list[Any]:
+        from PIL import Image
+
+        self.calls += 1
+        out = []
+        for c in crops:
+            thumb = np.asarray(Image.fromarray(np.asarray(c)).convert("L").resize((12, 24)), dtype=np.float32)
+            out.append((thumb - thumb.mean()).ravel())
+        return out
+
+    def differences(self, features: list[Any]) -> Any:
+        from mangamotion.cast.detect import cosine_differences
+
+        return cosine_differences(features)
+
+
 class FakeOcr:
     def read(self, crops: list[Any]) -> list[tuple[str, float]]:
         out = []
@@ -49,14 +87,18 @@ class FakeOcr:
 class FakeLlm:
     """Answers translation and director schemas. ``drop`` ids are left out of the first translation reply."""
 
-    def __init__(self, drop: int = 0, injection: str | None = None) -> None:
+    def __init__(self, drop: int = 0, injection: str | None = None, speaker_pick: str = "unsure") -> None:
         self.drop = drop
+        self.speaker_pick = speaker_pick
         self.calls: list[str] = []
         self.injection = injection
 
     def generate_json(self, system: str, prompt: str, schema: dict[str, Any], *, seed: int, max_tokens: int) -> Any:
         self.calls.append(prompt)
         props = schema["properties"]
+        if "lines" in props and "speaker" in props["lines"]["items"]["properties"]:
+            ids = props["lines"]["items"]["properties"]["id"]["enum"]
+            return {"lines": [{"id": i, "speaker": self.speaker_pick} for i in ids]}
         if "lines" in props:
             ids = props["lines"]["items"]["properties"]["id"]["enum"]
             keep = ids[self.drop :] if len(self.calls) == 1 else ids
@@ -140,8 +182,12 @@ class FakeMarker:
 
 
 def all_engines(pages: list[tuple[Any, list[Detection]]] | None = None) -> dict[str, Any]:
+    pages = pages or demo_pages()
     return {
-        "text_detector": FakeDetector(pages or demo_pages()),
+        "text_detector": FakeDetector(pages),
+        "character_detector": FakeCharacterDetector(pages, "person"),
+        "head_detector": FakeCharacterDetector(pages, "head"),
+        "character_embedder": FakeEmbedder(),
         "ocr": FakeOcr(),
         "llm": FakeLlm(),
         "inpaint": FakeInpainter(),

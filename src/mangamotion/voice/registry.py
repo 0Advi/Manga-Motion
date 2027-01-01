@@ -72,6 +72,24 @@ class VoiceRegistry:
         return [f"{voice_id}: line breaks the rule {rule!r}" for rule in voice.content_rules if rule.lower() in lowered]
 
 
+def with_voices(registry: VoiceRegistry, extra: list[VoiceAsset], denylist: frozenset[str] = frozenset()) -> VoiceRegistry:
+    """The registry plus voices made at Gate 1, held to the same rules (lint, unique ids and payloads)."""
+    merged = VoiceRegistry(voices=dict(registry.voices), problems=list(registry.problems))
+    payloads = {v.watermark_payload: v.id for v in registry.voices.values()}
+    for voice in extra:
+        where = f"voice {voice.id!r}"
+        if voice.id in merged.voices:
+            merged.problems.append(f"{where}: id is already in the registry")
+        if voice.watermark_payload in payloads:
+            merged.problems.append(f"{where}: watermark payload {voice.watermark_payload} is already used")
+        if voice.origin is not VoiceOrigin.DESIGNED:
+            merged.problems.append(f"{where}: voices made at Gate 1 must be designed")
+        merged.problems += [f"{where}: {p}" for p in lint_description(voice.description, denylist)]
+        payloads[voice.watermark_payload] = voice.id
+        merged.voices[voice.id] = voice
+    return merged
+
+
 def parse_registry(text: str, denylist: frozenset[str] = frozenset()) -> VoiceRegistry:
     registry = VoiceRegistry()
     try:

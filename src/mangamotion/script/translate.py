@@ -1,7 +1,8 @@
 """Translate a chapter's text blocks in context, with output the model cannot get wrong in shape.
 
 The whole chapter goes into one prompt (Qwen3.5-9B has a long context), with every block's
-id, page, panel, kind and source text in reading order, so names and tone stay consistent.
+id, page, panel, kind, speaker (named at Gate 1) and source text in reading order, so names
+and each character's tone stay consistent.
 The reply is constrained to a JSON Schema built here, then checked: every id must come
 back exactly once with a non-empty line. Anything missing is asked for again once, with
 the problem stated; a block still missing after that keeps an empty translation and is
@@ -13,14 +14,14 @@ temperature 0), so the pipeline cache stores its result like any other stage.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from mangamotion.backends.engines import LANGUAGE_NAMES, JsonGenerator
 from mangamotion.core.contracts import Page, TextKind
 
-TEMPLATE_VERSION = "translate-1"
+TEMPLATE_VERSION = "translate-2"
 EMOTIONS = ("neutral", "happy", "sad", "angry", "afraid", "surprised", "tender", "shouting", "whisper", "tired")
 
 SYSTEM = (
@@ -38,6 +39,7 @@ class SourceLine:
     panel: int
     kind: TextKind
     text: str
+    speaker: str | None = None
 
 
 @dataclass
@@ -47,14 +49,16 @@ class TranslationResult:
     attempts: int = 1
 
 
-def source_lines(pages: Sequence[Page]) -> list[SourceLine]:
+def source_lines(pages: Sequence[Page], speakers: Mapping[str, str] | None = None) -> list[SourceLine]:
+    """Every block with text, in reading order; ``speakers`` maps block ids to the speaker's name."""
+    names = speakers or {}
     out = []
     for page in pages:
         for panel in sorted(page.panels, key=lambda p: p.reading_index):
             for block in panel.text_blocks:
                 text = block.ocr_text.strip()
                 if text:
-                    out.append(SourceLine(block.id, page.index, panel.reading_index, block.kind, text))
+                    out.append(SourceLine(block.id, page.index, panel.reading_index, block.kind, text, names.get(block.id)))
     return out
 
 
@@ -86,7 +90,12 @@ def schema_for(ids: Sequence[str]) -> dict[str, Any]:
 def build_prompt(lines: Sequence[SourceLine], source_language: str, target_language: str, note: str = "") -> str:
     src = LANGUAGE_NAMES.get(source_language, source_language)
     dst = LANGUAGE_NAMES.get(target_language, target_language)
-    rows = [f"[{ln.block_id}] page {ln.page + 1}, panel {ln.panel + 1}, {ln.kind.value}: {ln.text}" for ln in lines]
+    rows = [
+        f"[{ln.block_id}] page {ln.page + 1}, panel {ln.panel + 1}, {ln.kind.value}"
+        + (f" ({' '.join(ln.speaker.split())[:40]})" if ln.speaker else "")
+        + f": {ln.text}"
+        for ln in lines
+    ]
     parts = [
         f"Translate these {len(lines)} {src} text blocks into {dst}. They are in reading order.",
         "Return one entry per block id, with the translation and the emotion it is spoken with.",

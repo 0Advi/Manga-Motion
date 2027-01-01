@@ -1,23 +1,24 @@
-"""Command line: ``mangamotion run``, ``lock check``, ``licenses`` and ``schema``."""
+"""Command line: ``mangamotion run``, ``cast``, ``eval``, ``lock``, ``models``, ``voices``, ``licenses`` and ``schema``."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 
 from mangamotion import __version__
-from mangamotion.core.config import Settings, load_settings
+from mangamotion.core.config import CastReview, Settings, load_settings
 from mangamotion.core.licenses import LicenseError, Profile
 from mangamotion.core.lock import load_lock
 from mangamotion.core.lock import parse_lock_text as load_lock_text
 from mangamotion.core.matrix import render_matrix
 from mangamotion.core.schema import stale_schemas, write_schemas
 from mangamotion.ingest.importer import ChapterImportError, load_chapter
-from mangamotion.pipeline.episode import build_hub, render_video, with_registry_hash
+from mangamotion.pipeline.episode import build_hub, default_cast_file, render_video, with_cast_file, with_registry_hash
 from mangamotion.pipeline.runner import StageResult, run_pipeline
+from mangamotion.pipeline.stages import STAGES
 
 if TYPE_CHECKING:
     from mangamotion.pipeline.models import ModelHub
@@ -55,10 +56,14 @@ def run(
     models_dir: Path | None = typer.Option(None, "--models-dir", help="Where pinned weights are kept"),
     fetch: bool = typer.Option(True, "--fetch/--no-fetch", help="Download missing pinned weights by exact commit"),
     device: str = typer.Option("auto", "--device", help="auto, cuda or cpu"),
+    cast: Path | None = typer.Option(None, "--cast", help="The chapter's cast file (default: cast.toml next to the pages)"),
+    cast_review: CastReview | None = typer.Option(
+        None, "--cast-review", help="required: stop at Gate 1 until the cast is reviewed; auto: go on with placeholder names"
+    ),
 ) -> None:
     """Run the pipeline on a chapter, resuming from the cache."""
     size = {"width": 640, "height": 360} if preview else {}
-    settings = load_settings(config, profile=profile, cache_dir=cache_dir, models_dir=models_dir, **size)
+    settings = load_settings(config, profile=profile, cache_dir=cache_dir, models_dir=models_dir, cast_review=cast_review, **size)
     try:
         loaded = load_chapter(chapter)
     except ChapterImportError as exc:
@@ -74,17 +79,23 @@ def run(
         from mangamotion.pipeline.model_stages import model_stages
         from mangamotion.pipeline.models import ModelMissingError
 
-        settings = with_registry_hash(settings)
+        settings = with_cast_file(with_registry_hash(settings), cast or default_cast_file(chapter))
         hub = make_hub(settings, lock, fetch=fetch, device=device)
         try:
             stages = model_stages(hub)
         except ModelMissingError as exc:
             raise _fail(str(exc), 2) from exc
 
+    from mangamotion.cast.castfile import CastFileError, GateError
+
     try:
-        report, outputs = run_pipeline(loaded, settings, on_stage=show, hub=hub, **({"stages": stages} if stages else {}))
+        report, outputs = run_pipeline(loaded, settings, stages=stages or STAGES, on_stage=show, hub=hub)
     except LicenseError as exc:
         raise _fail(f"license gate: {exc}") from exc
+    except GateError as exc:
+        raise _fail(str(exc), 3) from exc
+    except CastFileError as exc:
+        raise _fail(f"{settings.cast_file}: {exc}", 2) from exc
     rendered = outputs["edit.render"]
     timeline = rendered.get("timeline", rendered)
 
@@ -106,6 +117,178 @@ def run(
         typer.echo(f"{len(report.results)} stages ({ran} ran, {len(report.results) - ran} from cache); manifest: {target}")
         if video is not None:
             typer.echo(f"{'animatic' if dry else 'episode'}: {video}")
+
+
+cast_app = typer.Typer(no_args_is_help=True, help="Gate 1: name the characters once.")
+app.add_typer(cast_app, name="cast")
+eval_app = typer.Typer(no_args_is_help=True, help="Score the pipeline against hand labels.")
+app.add_typer(eval_app, name="eval")
+
+
+def _model_run(
+    chapter: Path,
+    config: Path,
+    lock: Path,
+    models_dir: Path | None,
+    fetch: bool,
+    device: str,
+    cast: Path | None,
+    stop_after: str,
+    cache_dir: Path | None = None,
+) -> tuple[Settings, dict[str, Any], str]:
+    """Run the model graph up to ``stop_after`` (from the cache when it can). Returns settings, outputs, chapter name."""
+    from mangamotion.cast.castfile import CastFileError, GateError
+    from mangamotion.pipeline.model_stages import model_stages
+    from mangamotion.pipeline.models import ModelMissingError
+
+    settings = load_settings(config, models_dir=models_dir, cache_dir=cache_dir)
+    settings = with_cast_file(with_registry_hash(settings), cast or default_cast_file(chapter))
+    try:
+        loaded = load_chapter(chapter)
+    except ChapterImportError as exc:
+        raise _fail(str(exc), 2) from exc
+    hub = make_hub(settings, lock, fetch=fetch, device=device)
+    try:
+        stages = model_stages(hub)
+        _, outputs = run_pipeline(loaded, settings, stages=stages, hub=hub, stop_after=stop_after)
+    except ModelMissingError as exc:
+        raise _fail(str(exc), 2) from exc
+    except LicenseError as exc:
+        raise _fail(f"license gate: {exc}") from exc
+    except GateError as exc:
+        raise _fail(str(exc), 3) from exc
+    except CastFileError as exc:
+        raise _fail(f"{settings.cast_file}: {exc}", 2) from exc
+    return settings, outputs, loaded.name
+
+
+@cast_app.command("init")
+def cast_init(
+    chapter: Path = typer.Argument(..., help="A folder of pages or a .cbz file"),
+    cast: Path | None = typer.Option(None, "--cast", help="Cast file to write (default: cast.toml next to the pages)"),
+    update: bool = typer.Option(False, "--update", help="Add new clusters and unsure lines to an existing cast file"),
+    config: Path = typer.Option(DEFAULT_CONFIG, "--config"),
+    cache_dir: Path | None = typer.Option(None, "--cache-dir"),
+    lock: Path = typer.Option(Path("models.lock"), "--lock"),
+    models_dir: Path | None = typer.Option(None, "--models-dir"),
+    fetch: bool = typer.Option(True, "--fetch/--no-fetch"),
+    device: str = typer.Option("auto", "--device"),
+) -> None:
+    """Detect and group the characters, link the speakers, and write the draft cast file and contact sheet."""
+    from mangamotion.cast.gate import GATE_STAGE, gate_inputs, write_gate_files
+    from mangamotion.core.blobs import BlobStore
+
+    settings, outputs, name = _model_run(chapter, config, lock, models_dir, fetch, device, cast, GATE_STAGE, cache_dir)
+    path = settings.cast_file or default_cast_file(chapter)
+    sheet = path.with_name("cast_sheet.html")
+    inputs = gate_inputs(outputs)
+    try:
+        drafted = write_gate_files(inputs, BlobStore(settings.cache_dir).get, path, sheet, title=name, update=update)
+    except FileExistsError as exc:
+        raise _fail(str(exc), 2) from exc
+    typer.echo(
+        f"{len(inputs.clusters)} character cluster(s) from {len(inputs.detections)} box(es); "
+        f"{len(drafted.lines)} line(s) to check"
+    )
+    typer.echo(f"wrote {path} and {sheet}: name the cast, set reviewed = true, then `mangamotion run` again")
+
+
+@cast_app.command("review")
+def cast_review(
+    chapter: Path = typer.Argument(..., help="A folder of pages or a .cbz file"),
+    cast: Path | None = typer.Option(None, "--cast", help="Cast file (default: cast.toml next to the pages)"),
+    port: int = typer.Option(7860, "--port"),
+    config: Path = typer.Option(DEFAULT_CONFIG, "--config"),
+    cache_dir: Path | None = typer.Option(None, "--cache-dir"),
+    lock: Path = typer.Option(Path("models.lock"), "--lock"),
+    models_dir: Path | None = typer.Option(None, "--models-dir"),
+    fetch: bool = typer.Option(True, "--fetch/--no-fetch"),
+    device: str = typer.Option("auto", "--device"),
+) -> None:
+    """Open the Gate 1 review app (needs the ui extra) on 127.0.0.1, with no public link."""
+    from mangamotion.cast.castfile import parse_cast
+    from mangamotion.cast.gate import GATE_STAGE, crops_by_cluster, gate_inputs, write_gate_files
+    from mangamotion.core.blobs import BlobStore
+    from mangamotion.ui.cast_app import CastSession, build_app
+    from mangamotion.voice.registry import load_registry
+
+    settings, outputs, name = _model_run(chapter, config, lock, models_dir, fetch, device, cast, GATE_STAGE, cache_dir)
+    path = settings.cast_file or default_cast_file(chapter)
+    blobs = BlobStore(settings.cache_dir)
+    inputs = gate_inputs(outputs)
+    if not path.is_file():
+        write_gate_files(inputs, blobs.get, path, path.with_name("cast_sheet.html"), title=name)
+    session = CastSession(
+        inputs=inputs,
+        cast=parse_cast(path.read_text(encoding="utf-8")),
+        crops=crops_by_cluster(inputs.detections, blobs.get, limit=24),
+        path=path,
+        registry_ids=sorted(load_registry(settings.voice_registry).voices),
+    )
+    try:
+        app_ = build_app(session, title=f"{name}: cast")
+    except ModuleNotFoundError as exc:
+        raise _fail('the review app needs Gradio: pip install -e ".[ui]" (or edit cast.toml by hand)', 2) from exc
+    app_.launch(server_name="127.0.0.1", server_port=port, share=False, inbrowser=False)
+
+
+@cast_app.command("check")
+def cast_check(
+    path: Path = typer.Argument(..., help="A cast file"),
+    registry: Path = typer.Option(Path("voices/registry.toml"), "--registry"),
+) -> None:
+    """Check a cast file on its own: ids, merges, line speakers and voice descriptions."""
+    from mangamotion.cast.castfile import CastFileError, check_cast, parse_cast
+    from mangamotion.voice.registry import load_registry
+
+    try:
+        parsed = parse_cast(path.read_text(encoding="utf-8"))
+    except (OSError, CastFileError) as exc:
+        raise _fail(f"{path}: {exc}", 2) from exc
+    problems, warnings = check_cast(parsed, registry_ids=sorted(load_registry(registry).voices))
+    for w in warnings:
+        typer.echo(f"  warning: {w}", err=True)
+    if problems:
+        for p in problems:
+            typer.echo(f"  {p}", err=True)
+        raise _fail(f"{path}: {len(problems)} problem(s)")
+    state = "reviewed" if parsed.reviewed else "not reviewed yet"
+    typer.echo(f"{path}: ok ({len(parsed.characters)} character(s), {len(parsed.lines)} line fix(es), {state})")
+
+
+@eval_app.command("speakers")
+def eval_speakers(
+    chapter: Path = typer.Argument(..., help="The labelled chapter"),
+    labels: Path = typer.Option(..., "--labels", help="TOML with a [speakers] table: block id -> cast id"),
+    template: bool = typer.Option(False, "--template", help="Write the labels file from the pipeline's guesses instead"),
+    cast: Path | None = typer.Option(None, "--cast"),
+    config: Path = typer.Option(DEFAULT_CONFIG, "--config"),
+    cache_dir: Path | None = typer.Option(None, "--cache-dir"),
+    lock: Path = typer.Option(Path("models.lock"), "--lock"),
+    models_dir: Path | None = typer.Option(None, "--models-dir"),
+    fetch: bool = typer.Option(True, "--fetch/--no-fetch"),
+    device: str = typer.Option("auto", "--device"),
+) -> None:
+    """Speaker accuracy before Gate 1 (the linker) and after it (with the cast file's fixes)."""
+    from mangamotion.eval.speakers import load_labels, render_template, score
+
+    _, outputs, _ = _model_run(chapter, config, lock, models_dir, fetch, device, cast, "cast.review", cache_dir)
+    review, linked, ocr = outputs["cast.review"], outputs["speakers.link"], outputs["ingest.ocr"]
+    kinds = {b["id"]: b["kind"] for p in ocr["pages"] for k in p["panels"] for b in k["text_blocks"]}
+    text = {b["id"]: b["ocr_text"] for p in ocr["pages"] for k in p["panels"] for b in k["text_blocks"]}
+    after = {k["block_id"]: k.get("speaker") for k in review["links"] if kinds.get(k["block_id"]) in ("dialogue", "thought")}
+    if template:
+        labels.write_text(render_template(after, text), encoding="utf-8")
+        typer.echo(f"wrote {labels} ({len(after)} dialogue block(s)); correct it by hand, then run without --template")
+        return
+    truth = load_labels(labels.read_text(encoding="utf-8"))
+    mapping = review["cluster_cast"]
+    before = {k["block_id"]: mapping.get(k.get("speaker") or "", k.get("speaker")) for k in linked["links"]}
+    for label, predicted in (("before Gate 1", before), ("after Gate 1", after)):
+        result = score(predicted, truth)
+        typer.echo(f"{label:<14} {result.accuracy:6.1%}  ({result.correct}/{result.total})")
+    for block, got, expected in score(after, truth).wrong[:20]:
+        typer.echo(f"  {block}: {got} (label says {expected})")
 
 
 def make_hub(settings: Settings, lock: Path, *, fetch: bool, device: str) -> ModelHub:
